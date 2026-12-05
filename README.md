@@ -120,10 +120,10 @@ docs/team-plan.md  who does what + interfaces between parts
 
 ## Docker
 
-- Multi-stage build: dependencies are installed in a builder stage, the runtime stage only copies the
-  virtualenv, `app/` and the model.
-- `python:3.12-slim-bookworm` base, pinned dependency versions, `requirements.txt` copied first for layer caching.
-- Runs as non-root user **UID 10001**, `HEALTHCHECK` on `/health`, exec-form `CMD`.
+- Multi-stage build (same pattern as Lab 2): the builder stage builds wheels, the runtime stage installs from those wheels with `--no-index` and only copies `app/` and the model.
+- Base image pinned by exact version **and digest** (`python:3.12.13-slim-bookworm@sha256:...`, same as Lab 2), pinned dependency versions, `requirements.txt` copied first for layer caching.
+- `apt-get upgrade` in the runtime stage to pick up OS security fixes (fewer findings in the Trivy scan).
+- Runs as non-root user **10001:10001**, app files owned by that user (`COPY --chown`), `HEALTHCHECK` on `/health`, exec-form `CMD`.
 - `.dockerignore` keeps tests, training code, data and `.git` out of the image.
 - The image does **not** train. It copies `models/model.joblib`, which comes from `make train` locally or from
   the promotion gate in CI. This way we ship exactly the model that passed the gate.
