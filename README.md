@@ -1,0 +1,149 @@
+# Campus Route 🎓📨
+
+Students at JUST send questions to the wrong office all the time: a fees problem ends up at the
+registration unit, a WiFi problem at student affairs. **Campus Route** is an ML service that reads a
+student's message (Arabic, English or both) and routes it to the right department.
+
+```
+"دفعت الرسوم بس لسا طالع علي ذمة"   ->  finance   (Financial Department)
+"Microsoft Teams says my account is not licensed"  ->  it_support
+"hello"   ->  front_desk  (model not sure -> a human checks it)
+```
+
+AI381 Machine Learning Operations · Project Part 1 · Group 34
+
+## Quick start (one command)
+
+Requirements: Python 3.11+, Docker, make.
+
+```bash
+make up
+```
+
+This creates a virtualenv, trains the model, builds the Docker image and runs it on
+<http://localhost:8000>. Open <http://localhost:8000/docs> for the interactive API docs.
+
+Try it:
+
+```bash
+curl -s -X POST localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "بدي اسجل مادة بس الشعبة مسكرة"}'
+```
+
+```json
+{
+  "department": "registration",
+  "department_name": "Admission & Registration Unit (القبول والتسجيل)",
+  "confidence": 0.91,
+  "needs_review": false,
+  "top_3": [
+    {"department": "registration", "score": 0.91},
+    {"department": "student_affairs", "score": 0.03},
+    {"department": "library", "score": 0.02}
+  ],
+  "model_version": "20261124-101500"
+}
+```
+
+## API
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/health` | Liveness. 200 when the process is alive (also says if the model is loaded) |
+| GET | `/ready` | Readiness. 200 only when the model is loaded, otherwise **503** |
+| GET | `/departments` | The 6 departments + the fallback (`front_desk`) |
+| POST | `/predict` | Body `{"text": "..."}` (1–1000 chars) → department, confidence, top 3 |
+
+If the top confidence is below `CONFIDENCE_THRESHOLD` (default 0.35) the message is sent to
+`front_desk` with `needs_review: true` instead of guessing. Sending a message to the wrong office
+costs the student days, so we prefer "I'm not sure" over a wrong answer.
+
+## Configuration
+
+| Env var | Default | Meaning |
+|---|---|---|
+| `MODEL_PATH` | `models/model.joblib` (`/app/models/model.joblib` in Docker) | Where the trained model is |
+| `CONFIDENCE_THRESHOLD` | `0.35` | Below this → `front_desk` |
+
+## Model
+
+- **Data:** `data/messages.csv`, 299 messages written by our group based on real questions students ask
+  (about 50 per department, half Arabic / half English, Jordanian dialect included).
+- **Pipeline:** text normalization (`app/text.py`) → TF-IDF on character n-grams (2–4) → Logistic Regression.
+  Char n-grams handle dialect spelling differences ("مسكرة" / "مسكره") and mixed Arabic/English.
+- **Evaluation:** stratified 80/20 split, seed 42. Main metric is **macro F1** because every department matters
+  equally.
+
+| Metric (test split) | Value |
+|---|---|
+| Accuracy | 0.78 |
+| Macro F1 | 0.79 |
+| 5-fold CV macro F1 | 0.77 |
+
+Known weakness: overlapping topics, e.g. "the internet in the dorms is slow" could be `housing` or
+`it_support`. More data would help.
+
+Train manually:
+
+```bash
+make train          # writes models/model.joblib and models/metrics.json
+```
+
+## Development
+
+```bash
+make install        # virtualenv + dependencies
+make test           # 25 tests (API, model, training, text cleaning)
+make lint           # ruff
+make run            # uvicorn with --reload on :8000
+```
+
+## Project structure
+
+```
+app/
+  main.py          FastAPI app (create_app factory + endpoints)
+  model.py         loads the model, makes the routing decision
+  schemas.py       request/response validation (pydantic)
+  config.py        settings from environment variables
+  text.py          text normalization (shared by training and serving)
+  departments.py   department list + fallback
+training/
+  train.py         train + evaluate + save model and metrics
+data/messages.csv  labeled dataset
+tests/             pytest tests (train a temp model, no files needed)
+Dockerfile         multi-stage, non-root, healthcheck
+Makefile           one-command workflows
+docs/team-plan.md  who does what + interfaces between parts
+```
+
+## Docker
+
+- Multi-stage build: dependencies are installed in a builder stage, the runtime stage only copies the
+  virtualenv, `app/` and the model.
+- `python:3.12-slim-bookworm` base, pinned dependency versions, `requirements.txt` copied first for layer caching.
+- Runs as non-root user **UID 10001**, `HEALTHCHECK` on `/health`, exec-form `CMD`.
+- `.dockerignore` keeps tests, training code, data and `.git` out of the image.
+- The image does **not** train. It copies `models/model.joblib`, which comes from `make train` locally or from
+  the promotion gate in CI. This way we ship exactly the model that passed the gate.
+
+## CI · MLflow · Deployment · Runbook · Cost
+
+> Sections owned by the other members, see [docs/team-plan.md](docs/team-plan.md).
+
+- CI: _TODO (Member 2)_ — badge + description of `.github/workflows/ci.yml`
+- MLflow + promotion gate: _TODO (Member 3)_
+- Deployment on minikube (GitOps): _TODO (Member 4)_
+- Architecture diagram: [docs/architecture.md](docs/architecture.md) _TODO (Member 2)_
+- Runbook: [docs/runbook.md](docs/runbook.md) _TODO (all, owner Member 4)_
+- Cost: [COST.md](COST.md) _TODO (Member 4)_
+
+## Team
+
+| Member | Part |
+|---|---|
+| _name_ | Model + FastAPI service + tests + Dockerfile |
+| _name_ | CI pipeline + security scan + image push + architecture diagram |
+| _name_ | MLflow tracking + promotion gate |
+| _name_ | Kubernetes / minikube + GitOps + runbook + COST.md |
