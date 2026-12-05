@@ -1,6 +1,6 @@
 # Team plan — Campus Route (Group 34)
 
-Deadline: **Sat 5 Dec 2026, 11:59 PM**. Late work is not accepted.
+Deadline: **Sat 12 Dec 2026, 11:59 PM** (extended by one week). Late work is not accepted.
 Grade = group part 60% (same for everyone, graded from `main` at the deadline) + own video 40%.
 
 ## Who does what
@@ -10,13 +10,15 @@ commits to show in Checkpoint 1 of the video.
 
 | # | Member | Owns | Rubric criterion | Main files |
 |---|---|---|---|---|
-| 1 | _name_ | ML model, FastAPI service, ≥10 tests, Dockerfile | Engineering quality (30) | `app/`, `training/train.py`, `tests/`, `Dockerfile`, `Makefile` |
-| 2 | _name_ | CI: lint + tests + **security scan** + image push, architecture diagram | Automation (25), part | `.github/workflows/ci.yml`, `docs/architecture.md` |
-| 3 | _name_ | **MLflow** tracking + **promotion gate** | Automation (25), part | `training/track.py`, `training/promote.py` |
-| 4 | _name_ | **minikube** deployment, manifests in Git (**GitOps**), probes, resources, pod-failure recovery, runbook, COST.md | Deployment & reliability (25) + Docs & cost (20) | `k8s/`, `argocd/`, `docs/runbook.md`, `COST.md` |
+| 1 | _name_ | ML model, FastAPI service, ≥10 tests, Dockerfile, README | Engineering quality (30) | `app/`, `training/train.py`, `tests/`, `Dockerfile`, `Makefile`, `README.md` |
+| 2 | _name_ | CI: lint + tests + **security scan** + image push, branch protection, architecture diagram | Automation (25), part + Docs | `.github/workflows/ci.yml`, `docs/architecture.md` |
+| 3 | _name_ | **MLflow** tracking + **promotion gate**, COST.md | Automation (25), part + Docs & cost | `training/track.py`, `training/promote.py`, `COST.md` |
+| 4 | _name_ | **minikube** deployment, manifests in Git (**GitOps**), probes, resources, pod-failure recovery, runbook | Deployment & reliability (25) + Docs | `k8s/`, `argocd/`, `docs/runbook.md` |
 
-Shared: everyone writes the runbook section for their own part, and everyone reviews at least one PR from
-each other member.
+Shared: everyone writes the runbook section and the README section for their own part, and everyone reviews
+at least one PR from each other member.
+
+Status: **Member 1 part is done** (25 tests passing, Docker image builds, runs as non-root and is healthy).
 
 Checkpoint 2 of the video (explaining another member's component). Suggested pairs, so every part gets explained:
 
@@ -70,8 +72,12 @@ Milestone: **green CI on main** (Topic 6). Turn on branch protection: PR + 1 rev
 - Gate (`training/promote.py`): promote the new model **only if** `macro_f1` is higher than the current
   production model (e.g. by ≥ 0.01) **and** no department F1 is below 0.5. Otherwise exit code 1 → CI stops,
   nothing is pushed.
+- Lab 2 already uses a **champion** file (`champion.json`) next to the model and an MLflow server on port 5001.
+  Follow the same pattern here so the gate looks like what we did in the lab.
 - Good experiment ideas to log: `ngram_range` (2,4) vs (3,5), `C` 5/10/30. In our tests these all give
   CV macro F1 between 0.76 and 0.78.
+- COST.md: minikube is free locally; also estimate the same setup on a small cloud cluster (per month).
+  Use the measured numbers above (~200 MB RAM per pod, ~0.5 ms per prediction).
 
 ### Member 4 — minikube + GitOps
 
@@ -81,7 +87,7 @@ Milestone: **green CI on main** (Topic 6). Turn on branch protection: PR + 1 rev
 - Argo CD `Application` that syncs `k8s/` from `main` → that is the GitOps part.
 - Demo for the rubric: `kubectl delete pod <one-pod>` → a new pod comes up and the Service keeps answering.
 - Runbook: deploy, rollback (`git revert` the tag bump → Argo CD syncs the old image), common problems.
-- COST.md: minikube is free locally; also estimate the same setup on a small cloud cluster (per month).
+  Collect the sections the others write for their parts.
 
 ## How we work
 
@@ -90,15 +96,13 @@ Milestone: **green CI on main** (Topic 6). Turn on branch protection: PR + 1 rev
 - Commit messages say what changed: `add /ready endpoint for k8s readiness probe`, not `update`.
 - Never push straight to `main` after branch protection is on.
 
-## Timeline (from Mon 23 Nov)
+## Timeline (deadline Sat 12 Dec)
 
 | Date | Goal |
 |---|---|
-| Tue 24 Nov | Member 1: service + tests + Dockerfile merged to `main` → everyone can start |
-| Thu 26 Nov | Member 2: green CI (lint + tests) on `main` |
-| Sat 28 Nov | Member 3: MLflow + gate running in CI · Member 2: Trivy + GHCR push |
-| Mon 30 Nov | Member 4: running on minikube with Argo CD |
-| Wed 2 Dec | README, runbook, architecture diagram, COST.md finished |
-| Thu 3 Dec | Full rehearsal from a clean clone: `make up`, deploy, kill a pod, rollback |
-| Fri 4 Dec | Everyone records their video (6–8 min) |
-| Sat 5 Dec | One member submits the repo link on e-learning; share the repo with `talomari@just.edu.jo`; everyone uploads their video on Teams + fills the self-check |
+| Sun 6 Dec | ✅ Member 1: service + tests + Dockerfile on `main`. Everyone added to the repo and starts |
+| Tue 8 Dec | Member 2: green CI on `main` (lint + tests + Trivy + push to GHCR) |
+| Wed 9 Dec | Member 3: MLflow + gate running in CI · Member 4: running on minikube with Argo CD |
+| Thu 10 Dec | README sections, runbook, architecture diagram, COST.md finished |
+| Fri 11 Dec | Full rehearsal from a clean clone: `make up`, deploy, kill a pod, rollback. Everyone records their video (6–8 min) |
+| Sat 12 Dec | Check the repo link on e-learning; repo shared with `talomari@just.edu.jo`; everyone uploads their video on Teams + fills the self-check |

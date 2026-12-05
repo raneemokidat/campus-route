@@ -14,7 +14,7 @@ AI381 Machine Learning Operations · Project Part 1 · Group 34
 
 ## Quick start (one command)
 
-Requirements: Python 3.11+, Docker, make.
+Requirements: Python 3.12 or 3.13, Docker, make.
 
 ```bash
 make up
@@ -22,6 +22,12 @@ make up
 
 This creates a virtualenv, trains the model, builds the Docker image and runs it on
 <http://localhost:8000>. Open <http://localhost:8000/docs> for the interactive API docs.
+
+If your default `python3` is newer than 3.13, or port 8000 is already used, pick them yourself:
+
+```bash
+make up PYTHON=python3.13 PORT=8080
+```
 
 Try it:
 
@@ -137,7 +143,7 @@ docs/team-plan.md  who does what + interfaces between parts
 - Deployment on minikube (GitOps): _TODO (Member 4)_
 - Architecture diagram: [docs/architecture.md](docs/architecture.md) _TODO (Member 2)_
 - Runbook: [docs/runbook.md](docs/runbook.md) _TODO (all, owner Member 4)_
-- Cost: [COST.md](COST.md) _TODO (Member 4)_
+- Cost: [COST.md](COST.md) _TODO (Member 3)_
 
 ## Team
 
@@ -145,5 +151,5 @@ docs/team-plan.md  who does what + interfaces between parts
 |---|---|
 | _name_ | Model + FastAPI service + tests + Dockerfile |
 | _name_ | CI pipeline + security scan + image push + architecture diagram |
-| _name_ | MLflow tracking + promotion gate |
-| _name_ | Kubernetes / minikube + GitOps + runbook + COST.md |
+| _name_ | MLflow tracking + promotion gate + COST.md |
+| _name_ | Kubernetes / minikube + GitOps + runbook |
