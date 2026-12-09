@@ -100,7 +100,7 @@ make train          # writes models/model.joblib and models/metrics.json
 
 ```bash
 make install        # virtualenv + dependencies
-make test           # 25 tests (API, model, training, text cleaning)
+make test           # 29 tests (API, model, training, text cleaning, promotion gate)
 make lint           # ruff
 make run            # uvicorn with --reload on :8000
 ```
@@ -117,11 +117,17 @@ app/
   departments.py   department list + fallback
 training/
   train.py         train + evaluate + save model and metrics
+  track.py         train + log the run in MLflow
+  promote.py       promotion gate (new model vs champion)
+  champion.json    scores of the production model
 data/messages.csv  labeled dataset
 tests/             pytest tests (train a temp model, no files needed)
 Dockerfile         multi-stage, non-root, healthcheck
 Makefile           one-command workflows
 docs/team-plan.md  who does what + interfaces between parts
+docs/runbook.md    run, deploy, release, roll back, troubleshoot
+COST.md            cost estimate
+docker-compose.yml the API + an MLflow server with one command
 ```
 
 ## Docker
@@ -134,16 +140,44 @@ docs/team-plan.md  who does what + interfaces between parts
 - The image does **not** train. It copies `models/model.joblib`, which comes from `make train` locally or from
   the promotion gate in CI. This way we ship exactly the model that passed the gate.
 
-## CI · MLflow · Deployment · Runbook · Cost
+## MLflow and promotion gate
+
+Every training run can be logged in MLflow (parameters, accuracy, macro F1, F1 per department, the model file):
+
+```bash
+make track    # python -m training.track
+make gate     # python -m training.promote
+```
+
+To see the runs in a UI, start the MLflow server (same image as Lab 2) and point the training at it:
+
+```bash
+docker compose up -d mlflow
+MLFLOW_TRACKING_URI=http://localhost:5001 python -m training.track
+```
+
+Then open <http://localhost:5001>. (If the Lab 2 MLflow server is already running on port 5001, just use that one.)
+
+The **promotion gate** compares the new model with the **champion** (the production model, saved in
+`training/champion.json`):
+
+| New model | Decision |
+|---|---|
+| a department F1 below 0.50, or macro F1 worse than the champion | **REJECTED**: exit code 1, the CI stops, no image is pushed |
+| macro F1 better by at least 0.01 | **PROMOTED**: `python -m training.promote --update` saves it as the new champion |
+| same macro F1 (no model change) | **KEPT** |
+
+`champion.json` is in Git, so a new champion always goes through a reviewed pull request.
+
+## CI · Deployment · Docs
 
 > Sections owned by the other members, see [docs/team-plan.md](docs/team-plan.md).
 
 - CI: _TODO (Member 2)_ — badge + description of `.github/workflows/ci.yml`
-- MLflow + promotion gate: _TODO (Member 3)_
 - Deployment on minikube (GitOps): _TODO (Member 4)_
-- Architecture diagram: [docs/architecture.md](docs/architecture.md) _TODO (Member 2)_
-- Runbook: [docs/runbook.md](docs/runbook.md) _TODO (all, owner Member 4)_
-- Cost: [COST.md](COST.md) _TODO (Member 3)_
+- Architecture diagram: _TODO (Member 4)_
+- Runbook: [docs/runbook.md](docs/runbook.md)
+- Cost: [COST.md](COST.md)
 
 ## Team
 

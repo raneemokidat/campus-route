@@ -9,3 +9,4 @@ __pycache__/
 # trained artifacts are produced by training / CI, not committed
 models/
 mlruns/
+mlflow.db
