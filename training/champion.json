@@ -1,0 +1,15 @@
+{
+  "accuracy": 0.7833,
+  "macro_f1": 0.7855,
+  "per_class_f1": {
+    "finance": 0.7778,
+    "housing": 0.9524,
+    "it_support": 0.6667,
+    "library": 0.8889,
+    "registration": 0.7273,
+    "student_affairs": 0.7
+  },
+  "n_train": 239,
+  "n_test": 60,
+  "model_version": "champion-1 (first model, 299 messages)"
+}
