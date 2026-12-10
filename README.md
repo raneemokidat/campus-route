@@ -195,4 +195,18 @@ See [Campus Route Architecture](docs/architecture.md) for the data, image, manif
 
 ## Kubernetes Deployment and Rollback
 
-[Follow the Minikube runbook](docs/runbook.md) to build and load the image, verify the Service, test Pod recovery, and roll back a release. The runbook also covers the [Argo CD application](argocd/campus-route.yaml) for GitOps.
+1. Start minikube, load the local image, and apply the manifests:
+minikube start
+minikube image load campus-route:local
+kubectl apply -f k8s/
+2. Verify the rollout, pods, service, and health endpoint:
+kubectl rollout status deployment/campus-route
+kubectl get pods -l app=campus-route -o wide
+kubectl get svc campus-route-svc
+minikube service campus-route-svc --url
+Use the URL printed by Minikube and append `/ready` to verify the model is loaded.
+3. Inspect rollout history or roll back to the previous revision:
+kubectl rollout history deployment/campus-route
+kubectl rollout undo deployment/campus-route
+kubectl rollout status deployment/campus-route
+See [docs/runbook.md](docs/runbook.md) for detailed troubleshooting and [COST.md](COST.md) for resource requests, limits, and cost estimates.
