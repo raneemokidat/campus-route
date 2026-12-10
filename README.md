@@ -174,8 +174,8 @@ The **promotion gate** compares the new model with the **champion** (the product
 > Sections owned by the other members, see [docs/team-plan.md](docs/team-plan.md).
 
 - CI: _TODO (Member 2)_ — badge + description of `.github/workflows/ci.yml`
-- Deployment on minikube (GitOps): _TODO (Member 4)_
-- Architecture diagram: _TODO (Member 4)_
+- Deployment on minikube (GitOps): [k8s/deployment.yaml](k8s/deployment.yaml), [k8s/service.yaml](k8s/service.yaml)
+- Architecture diagram: [docs/architecture.md](docs/architecture.md)
 - Runbook: [docs/runbook.md](docs/runbook.md)
 - Cost: [COST.md](COST.md)
 
@@ -187,3 +187,26 @@ The **promotion gate** compares the new model with the **champion** (the product
 | _name_ | CI pipeline + security scan + image push + architecture diagram |
 | _name_ | MLflow tracking + promotion gate + COST.md |
 | _name_ | Kubernetes / minikube + GitOps + runbook |
+
+
+## Architecture
+
+See [Campus Route Architecture](docs/architecture.md) for the data, image, manifest, minikube, service, and deployment flow.
+
+## Kubernetes Deployment and Rollback
+
+1. Start minikube, load the local image, and apply the manifests:
+minikube start
+minikube image load campus-route:local
+kubectl apply -f k8s/
+2. Verify the rollout, pods, service, and health endpoint:
+kubectl rollout status deployment/campus-route
+kubectl get pods -l app=campus-route -o wide
+kubectl get svc campus-route-svc
+minikube service campus-route-svc --url
+curl -s http://127.0.0.1:<NODEPORT>/health
+3. Inspect rollout history or roll back to the previous revision:
+kubectl rollout history deployment/campus-route
+kubectl rollout undo deployment/campus-route
+kubectl rollout status deployment/campus-route
+See [docs/runbook.md](docs/runbook.md) for detailed troubleshooting and [COST.md](COST.md) for resource requests, limits, and cost estimates.
