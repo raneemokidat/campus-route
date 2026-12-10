@@ -1,5 +1,7 @@
 # Campus Route 🎓📨
 
+[![CI](https://github.com/raneemokidat/campus-route/actions/workflows/ci.yml/badge.svg)](https://github.com/raneemokidat/campus-route/actions/workflows/ci.yml)
+
 Students at JUST send questions to the wrong office all the time: a fees problem ends up at the
 registration unit, a WiFi problem at student affairs. **Campus Route** is an ML service that reads a
 student's message (Arabic, English or both) and routes it to the right department.
@@ -124,10 +126,12 @@ data/messages.csv  labeled dataset
 tests/             pytest tests (train a temp model, no files needed)
 Dockerfile         multi-stage, non-root, healthcheck
 Makefile           one-command workflows
+.github/workflows/ci.yml  CI: lint, tests, MLflow + gate, build, Trivy scan, push to GHCR
 docs/team-plan.md  who does what + interfaces between parts
 docs/runbook.md    run, deploy, release, roll back, troubleshoot
 COST.md            cost estimate
 docker-compose.yml the API + an MLflow server with one command
+docs/architecture.md, docs/branch-protection.md
 ```
 
 ## Docker
@@ -139,6 +143,18 @@ docker-compose.yml the API + an MLflow server with one command
 - `.dockerignore` keeps tests, training code, data and `.git` out of the image.
 - The image does **not** train. It copies `models/model.joblib`, which comes from `make train` locally or from
   the promotion gate in CI. This way we ship exactly the model that passed the gate.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+1. **Lint and test:** `ruff check .` and `pytest` (29 tests).
+2. **Build, scan and push:** train the model and log it in MLflow, run the **promotion gate**, `docker build`,
+   **Trivy** security scan (fails on HIGH/CRITICAL problems that have a fix), then push to **GHCR** as
+   `ghcr.io/raneemokidat/campus-route:<git sha>` and `:latest`. Pull requests are built and scanned but never pushed.
+
+`main` is protected: changes go through a pull request with one review and a green CI.
+If the CI is red, see [docs/runbook.md](docs/runbook.md#ci-pipeline).
 
 ## MLflow and promotion gate
 
@@ -169,15 +185,15 @@ The **promotion gate** compares the new model with the **champion** (the product
 
 `champion.json` is in Git, so a new champion always goes through a reviewed pull request.
 
-## CI · Deployment · Docs
+## Deployment · Docs
 
 > Sections owned by the other members, see [docs/team-plan.md](docs/team-plan.md).
 
-- CI: _TODO (Member 2)_ — badge + description of `.github/workflows/ci.yml`
 - Deployment on minikube (GitOps): _TODO (Member 4)_
-- Architecture diagram: _TODO (Member 4)_
-- Runbook: [docs/runbook.md](docs/runbook.md)
-- Cost: [COST.md](COST.md)
+- [Architecture](docs/architecture.md)
+- [Runbook](docs/runbook.md)
+- [Cost estimate](COST.md)
+- [Branch protection](docs/branch-protection.md)
 
 ## Team
 

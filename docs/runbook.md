@@ -36,3 +36,41 @@ If the Lab 2 containers are still running they use the same ports: stop them fir
 
 Revert the pull request that changed the model (data, settings and `champion.json` together):
 `git revert <commit-sha>`, push in a pull request, merge. The CI builds the old model again.
+
+## CI pipeline
+
+The pipeline is in `.github/workflows/ci.yml` and runs on every pull request and every push to `main`.
+
+| Job | Steps |
+|---|---|
+| `Lint and test` | `ruff check .`, `pytest` |
+| `Build, scan and push image` | train + MLflow (`training.track`), promotion gate (`training.promote`), `docker build`, Trivy scan, push to GHCR (only on `main`) |
+
+Find the result: GitHub repo → **Actions** tab → click the run → click the red step to see the log.
+
+### The CI is red. What now?
+
+| Failed step | Usually means | Fix |
+|---|---|---|
+| Lint (ruff) | style problem or unused import | run `make lint` locally, fix, push again |
+| Run tests (pytest) | a test broke | run `make test` locally, read the failing test, fix the code |
+| Train model and log the run in MLflow | data file is broken (missing column, unknown department) | check the last change to `data/messages.csv` |
+| Promotion gate | the new model is worse than the champion, or a department F1 is below 0.50 | see the gate message in the log; improve the model or revert the data/settings change |
+| Build Docker image | `models/model.joblib` missing or a bad `Dockerfile` change | run `make train` then `make docker-build` locally |
+| Security scan (Trivy) | a package or the base image has a HIGH/CRITICAL problem that already has a fix | read the table in the log, bump the package version in `requirements.txt` (or the base image digest), push again |
+| Push image to GHCR | no permission to write packages | Settings → Actions → General → Workflow permissions → **Read and write** |
+
+Re-run a job that failed for a random reason (network timeout): open the run → **Re-run failed jobs**.
+
+### Where are the images?
+
+GitHub repo → **Packages** (right side) → `campus-route`. Every push to `main` creates two tags:
+
+- `ghcr.io/raneemokidat/campus-route:<git sha>`: one per commit, used for deploys and rollbacks
+- `ghcr.io/raneemokidat/campus-route:latest`: always the newest
+
+Run any version locally:
+
+```bash
+docker run --rm -p 8080:8000 ghcr.io/raneemokidat/campus-route:<git sha>
+```
