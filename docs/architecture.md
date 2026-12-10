@@ -76,21 +76,30 @@ champion goes through a reviewed pull request.
 
 The FastAPI service, model, training code and Dockerfile are maintained by Member 1. MLflow tracking and the promotion-gate implementation belong to Member 3. Kubernetes deployment and GitOps belong to Member 4.
 
-## Deployment and GitOps flow
+## Deployment on minikube
 
 ```mermaid
-flowchart TD
-    A[CI pushes image ghcr.io/raneemokidat/campus-route:git-sha] --> B[Release pull request<br/>changes the image tag in k8s/deployment.yaml]
-    B --> C[Review + merge to main]
-    C --> D[Argo CD sees the Git change]
-    D --> E[Argo CD syncs k8s/ to minikube]
-    E --> F[Rolling update: new pods become Ready, old pods stop]
+flowchart LR
+    Data["Dataset and training<br/>(training.track -> models/model.joblib)"] --> Image["Docker image<br/>campus-route:local, port 8000"]
+    Image -->|minikube image load| Cluster["minikube cluster"]
+    Manifests["Git manifests<br/>k8s/deployment.yaml, k8s/service.yaml"] --> Argo["Argo CD<br/>argocd/campus-route.yaml"]
+    Argo -->|syncs main| Cluster
+    Cluster --> Deploy["Deployment: campus-route"]
+    Deploy -->|manages| Pods["2 FastAPI pods on port 8000"]
+    Svc["Service: campus-route-svc<br/>NodePort"] -->|routes traffic to ready pods| Pods
+    Client["Client<br/>minikube service --url"] --> Svc
 ```
 
-Git is the single source of truth: the cluster always runs what `k8s/` on `main` says. A release is a reviewed
-commit (`make release TAG=<git sha>`), and a rollback is `git revert` of that commit. Argo CD has `selfHeal`
-on, so a manual change in the cluster is undone and the cluster goes back to what Git says.
+- **Image:** the cluster runs `campus-route:local`, built from this repository and loaded into minikube with
+  `minikube image load` (`imagePullPolicy: Never`). The same image is also pushed to GHCR by the CI.
+- **GitOps:** Argo CD watches the `k8s/` folder on `main` and keeps the cluster equal to Git (`selfHeal: true`).
+  A change to the deployment is a reviewed pull request; a rollback is `git revert` of that commit
+  (or `kubectl rollout undo` in an emergency).
 
 ## Kubernetes reliability
 
-The deployment uses two replicas, non-root UID 10001, a read-only root filesystem, dropped Linux capabilities, CPU/memory requests and limits, and HTTP liveness/readiness probes. The Service exposes port 8000 through NodePort 30080 for local Minikube demonstrations.
+- **2 replicas**, so one pod can die while the other keeps answering.
+- **Readiness probe** on `/ready`: a pod gets traffic only after the model is loaded.
+- **Liveness probe** on `/health`: a stuck process is restarted.
+- **Requests and limits:** 100m CPU / 256Mi memory requested, 500m CPU / 512Mi memory limit per pod.
+- The image runs as the non-root user 10001 (set in the `Dockerfile`).
