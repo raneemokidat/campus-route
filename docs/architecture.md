@@ -2,10 +2,18 @@
 
 ```mermaid
 flowchart LR
-    Data["Dataset and Training\n(training.train -> models/model.joblib)"] --> Image["Docker Image\n(campus-route:local, port 8000, /health)"]
-    Manifests["Git Manifests\n(k8s/deployment.yaml, k8s/service.yaml)"] --> Cluster["minikube Cluster"]
-    Image --> Cluster
-    Cluster --> Svc["Service: campus-route-svc\n(NodePort 8000)"]
-    Svc --> Deploy["Deployment: campus-route\n(2 Replicas, FastAPI on :8000)"]
-    Client["Client Requests\n(minikube service --url / HTTP)"] --> Svc
+    Data["Dataset and training<br/>models/model.joblib"] --> Image["Docker image<br/>campus-route:local"]
+    Git["Git main<br/>k8s/"] --> Argo
+    subgraph Cluster["Minikube"]
+        Argo["Argo CD"]
+        Service["campus-route-svc<br/>Service port 8000, assigned NodePort"]
+        Deployment["campus-route Deployment"]
+        Pods["2 FastAPI Pods<br/>port 8000"]
+        Argo --> Deployment
+        Argo --> Service
+        Deployment -->|manages| Pods
+        Service -->|forwards traffic| Pods
+    end
+    Image -->|loaded into Minikube| Pods
+    Client["Client using minikube service --url"] --> Service
 ```
