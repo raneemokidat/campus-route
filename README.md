@@ -218,7 +218,7 @@ Rollback: revert the commit in Git (Argo CD syncs it back), or in an emergency
 
 | Member | Part |
 |---|---|
-| _name_ | Model + FastAPI service + tests + Dockerfile |
-| _name_ | CI pipeline + security scan + image push + architecture diagram |
-| _name_ | MLflow tracking + promotion gate + COST.md |
-| _name_ | Kubernetes / minikube + GitOps + runbook |
+| Raneem Okidat | Model + FastAPI service + tests + Dockerfile |
+| Sewar Khazaleh | CI pipeline + security scan + image push + architecture diagram |
+| Zaina Al-Hatamleh | MLflow tracking + promotion gate + COST.md |
+| Sarah Bourini | Kubernetes / minikube + GitOps + runbook |

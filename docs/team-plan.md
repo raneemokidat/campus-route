@@ -10,10 +10,10 @@ commits to show in Checkpoint 1 of the video.
 
 | # | Member | Owns | Rubric criterion | Main files |
 |---|---|---|---|---|
-| 1 | _name_ | ML model, FastAPI service, ≥10 tests, Dockerfile, README | Engineering quality (30) | `app/`, `training/train.py`, `tests/`, `Dockerfile`, `Makefile`, `README.md` |
-| 2 | _name_ | CI: lint + tests + **security scan** + image push, branch protection, architecture diagram | Automation (25), part + Docs | `.github/workflows/ci.yml`, `docs/architecture.md` |
-| 3 | _name_ | **MLflow** tracking + **promotion gate**, COST.md | Automation (25), part + Docs & cost | `training/track.py`, `training/promote.py`, `COST.md` |
-| 4 | _name_ | **minikube** deployment, manifests in Git (**GitOps**), probes, resources, pod-failure recovery, runbook | Deployment & reliability (25) + Docs | `k8s/`, `argocd/`, `docs/runbook.md` |
+| 1 | Raneem Okidat | ML model, FastAPI service, ≥10 tests, Dockerfile, README | Engineering quality (30) | `app/`, `training/train.py`, `tests/`, `Dockerfile`, `Makefile`, `README.md` |
+| 2 | Sewar Khazaleh | CI: lint + tests + **security scan** + image push, branch protection, architecture diagram | Automation (25), part + Docs | `.github/workflows/ci.yml`, `docs/architecture.md` |
+| 3 | Zaina Al-Hatamleh | **MLflow** tracking + **promotion gate**, COST.md | Automation (25), part + Docs & cost | `training/track.py`, `training/promote.py`, `COST.md` |
+| 4 | Sarah Bourini | **minikube** deployment, manifests in Git (**GitOps**), probes, resources, pod-failure recovery, runbook | Deployment & reliability (25) + Docs | `k8s/`, `argocd/`, `docs/runbook.md` |
 
 Shared: everyone writes the runbook section and the README section for their own part, and everyone reviews
 at least one PR from each other member.
