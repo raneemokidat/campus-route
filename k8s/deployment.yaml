@@ -1,4 +1,4 @@
-﻿apiVersion: apps/v1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: campus-route
@@ -23,7 +23,7 @@ spec:
           resources:
             requests:
               cpu: "100m"
-              memory: "128Mi"
+              memory: "256Mi"  # measured: ~200 MB per pod
             limits:
               cpu: "500m"
               memory: "512Mi"

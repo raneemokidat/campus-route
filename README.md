@@ -1,5 +1,7 @@
 # Campus Route 🎓📨
 
+[![CI](https://github.com/raneemokidat/campus-route/actions/workflows/ci.yml/badge.svg)](https://github.com/raneemokidat/campus-route/actions/workflows/ci.yml)
+
 Students at JUST send questions to the wrong office all the time: a fees problem ends up at the
 registration unit, a WiFi problem at student affairs. **Campus Route** is an ML service that reads a
 student's message (Arabic, English or both) and routes it to the right department.
@@ -124,10 +126,14 @@ data/messages.csv  labeled dataset
 tests/             pytest tests (train a temp model, no files needed)
 Dockerfile         multi-stage, non-root, healthcheck
 Makefile           one-command workflows
+.github/workflows/ci.yml  CI: lint, tests, MLflow + gate, build, Trivy scan, push to GHCR
 docs/team-plan.md  who does what + interfaces between parts
 docs/runbook.md    run, deploy, release, roll back, troubleshoot
 COST.md            cost estimate
 docker-compose.yml the API + an MLflow server with one command
+docs/architecture.md, docs/branch-protection.md
+k8s/               Kubernetes manifests (deployment, service)
+argocd/            Argo CD application (GitOps)
 ```
 
 ## Docker
@@ -139,6 +145,18 @@ docker-compose.yml the API + an MLflow server with one command
 - `.dockerignore` keeps tests, training code, data and `.git` out of the image.
 - The image does **not** train. It copies `models/model.joblib`, which comes from `make train` locally or from
   the promotion gate in CI. This way we ship exactly the model that passed the gate.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+1. **Lint and test:** `ruff check .` and `pytest` (29 tests).
+2. **Build, scan and push:** train the model and log it in MLflow, run the **promotion gate**, `docker build`,
+   **Trivy** security scan (fails on HIGH/CRITICAL problems that have a fix), then push to **GHCR** as
+   `ghcr.io/raneemokidat/campus-route:<git sha>` and `:latest`. Pull requests are built and scanned but never pushed.
+
+`main` is protected: changes go through a pull request with one review and a green CI.
+If the CI is red, see [docs/runbook.md](docs/runbook.md#ci-pipeline).
 
 ## MLflow and promotion gate
 
@@ -169,15 +187,32 @@ The **promotion gate** compares the new model with the **champion** (the product
 
 `champion.json` is in Git, so a new champion always goes through a reviewed pull request.
 
-## CI · Deployment · Docs
+## Deployment on minikube (GitOps)
 
-> Sections owned by the other members, see [docs/team-plan.md](docs/team-plan.md).
+The manifests are in `k8s/`; Argo CD (`argocd/campus-route.yaml`) keeps the cluster in sync with `main`.
 
-- CI: _TODO (Member 2)_ — badge + description of `.github/workflows/ci.yml`
-- Deployment on minikube (GitOps): [k8s/deployment.yaml](k8s/deployment.yaml), [k8s/service.yaml](k8s/service.yaml)
-- Architecture diagram: [docs/architecture.md](docs/architecture.md)
-- Runbook: [docs/runbook.md](docs/runbook.md)
-- Cost: [COST.md](COST.md)
+- `Deployment` with 2 replicas, readiness probe on `/ready`, liveness probe on `/health`, CPU/memory requests and limits
+- `Service` `campus-route-svc` of type NodePort on port 8000
+
+```bash
+minikube start
+make train && make docker-build
+minikube image load campus-route:local
+kubectl apply -f k8s/
+kubectl rollout status deployment/campus-route
+minikube service campus-route-svc --url     # then open <url>/docs
+```
+
+Rollback: revert the commit in Git (Argo CD syncs it back), or in an emergency
+`kubectl rollout undo deployment/campus-route`. Pod failure demo and troubleshooting: [docs/runbook.md](docs/runbook.md).
+
+## Docs
+
+- [Architecture](docs/architecture.md)
+- [Runbook](docs/runbook.md): run, MLflow, CI, Kubernetes, recovery, troubleshooting
+- [Cost estimate](COST.md)
+- [Branch protection](docs/branch-protection.md)
+- [Team plan](docs/team-plan.md)
 
 ## Team
 
@@ -187,26 +222,3 @@ The **promotion gate** compares the new model with the **champion** (the product
 | _name_ | CI pipeline + security scan + image push + architecture diagram |
 | _name_ | MLflow tracking + promotion gate + COST.md |
 | _name_ | Kubernetes / minikube + GitOps + runbook |
-
-
-## Architecture
-
-See [Campus Route Architecture](docs/architecture.md) for the data, image, manifest, minikube, service, and deployment flow.
-
-## Kubernetes Deployment and Rollback
-
-1. Start minikube, load the local image, and apply the manifests:
-minikube start
-minikube image load campus-route:local
-kubectl apply -f k8s/
-2. Verify the rollout, pods, service, and health endpoint:
-kubectl rollout status deployment/campus-route
-kubectl get pods -l app=campus-route -o wide
-kubectl get svc campus-route-svc
-minikube service campus-route-svc --url
-Use the URL printed by Minikube and append `/ready` to verify the model is loaded.
-3. Inspect rollout history or roll back to the previous revision:
-kubectl rollout history deployment/campus-route
-kubectl rollout undo deployment/campus-route
-kubectl rollout status deployment/campus-route
-See [docs/runbook.md](docs/runbook.md) for detailed troubleshooting and [COST.md](COST.md) for resource requests, limits, and cost estimates.
