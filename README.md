@@ -122,9 +122,16 @@ training/
   track.py         train + log the run in MLflow
   promote.py       promotion gate (new model vs champion)
   champion.json    scores of the production model
+agent/             Part 2: LLM agent
+  main.py          FastAPI app (/health, /ready, /chat)
+  agent.py         the agent loop: guardrails -> LLM -> tool -> LLM
+  guardrails.py    input limits, prompt injection, PII redaction
+  llm.py           Ollama client
+  tools.py         route_message tool = Part 1 POST /predict
 data/messages.csv  labeled dataset
 tests/             pytest tests (train a temp model, no files needed)
 Dockerfile         multi-stage, non-root, healthcheck
+Dockerfile.agent   same practices, image for the agent
 Makefile           one-command workflows
 .github/workflows/ci.yml  CI: lint, tests, MLflow + gate, build, Trivy scan, push to GHCR
 docs/team-plan.md  who does what + interfaces between parts
@@ -205,6 +212,62 @@ minikube service campus-route-svc --url     # then open <url>/docs
 
 Rollback: revert the commit in Git (Argo CD syncs it back), or in an emergency
 `kubectl rollout undo deployment/campus-route`. Pod failure demo and troubleshooting: [docs/runbook.md](docs/runbook.md).
+
+## Part 2: LLM agent (`agent/`)
+
+A student asks a question in Arabic or English. The agent uses an LLM served by **Ollama**
+(`qwen2.5:3b`, the model `choose_model.py` picked for our laptops in Lab 6) and calls our
+**Part 1 model as a tool** (`POST /predict`) to find the right department, then writes a short answer.
+
+```
+message -> guardrails -> LLM -> route_message tool (Part 1 /predict) -> LLM -> guardrails -> answer
+```
+
+Run it locally (three terminals):
+
+```bash
+ollama pull qwen2.5:3b && ollama serve        # 1. the LLM on :11434
+make run                                      # 2. the Part 1 API on :8000
+make agent                                    # 3. the agent on :8002, then open http://localhost:8002/docs
+```
+
+```bash
+curl -s -X POST localhost:8002/chat -H 'Content-Type: application/json' \
+  -d '{"message": "دفعت الرسوم بس البوابة لسا بتقول علي مبلغ"}'
+```
+
+The answer also returns the department, the tool calls, the token counts and the latency, so the
+tracing, the dashboard and the cost report can use them.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /health` | liveness: the process is alive |
+| `GET /ready` | readiness: 503 until both Ollama and the Part 1 API answer |
+| `POST /chat` | ask the agent (`{"message": "..."}`) |
+
+**Guardrails** (`agent/guardrails.py`), checked before the LLM and again on the answer:
+
+- **Input limits:** empty messages and messages over 1000 characters are blocked.
+- **Prompt injection:** phrases like "ignore previous instructions" / "تجاهل التعليمات" are blocked,
+  and the LLM is never called.
+- **PII:** emails, Jordan phone numbers, student and national numbers are replaced with `[EMAIL]`,
+  `[PHONE]`, `[STUDENT_ID]`, `[NATIONAL_ID]` before the text reaches the LLM, the tool or the logs.
+
+**Reliability:** if the model answers without calling the tool, the agent calls it itself. If Ollama is
+down, the agent still routes the message with the Part 1 model and returns a template answer
+(`reason: "llm_unavailable"`). If the Part 1 API is down, `/chat` returns 503.
+
+| Variable | Default |
+|---|---|
+| `OLLAMA_URL` | `http://localhost:11434` |
+| `LLM_MODEL` | `qwen2.5:3b` |
+| `ROUTER_URL` | `http://localhost:8000` (the Part 1 API) |
+| `LLM_TIMEOUT` | `120` seconds |
+| `MAX_INPUT_CHARS` | `1000` |
+
+Image: `make agent-docker-build` (`Dockerfile.agent`, same Lab 2 practices as the Part 1 image, port 8002).
+Tests: `tests/test_guardrails.py`, `tests/test_agent.py`, `tests/test_agent_api.py` use a fake LLM,
+so they run in CI without Ollama; one test runs the agent against the real Part 1 model.
 
 ## Docs
 

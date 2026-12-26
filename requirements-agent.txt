@@ -1,0 +1,5 @@
+# runtime dependencies of the agent image (Dockerfile.agent)
+# the agent talks to Ollama and the Part 1 API with the standard library, so no HTTP client is needed
+fastapi==0.162.7
+uvicorn==0.54.0
+pydantic==2.13.5

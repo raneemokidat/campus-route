@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+# Image for the Part 2 agent. Same Lab 2 practices as the Part 1 Dockerfile.
+# Build: docker build -f Dockerfile.agent -t campus-agent:local .
+
+# ---------- Stage 1: build wheels ----------
+FROM python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2 AS builder
+ENV PIP_DEFAULT_TIMEOUT=100
+WORKDIR /build
+COPY requirements-agent.txt .
+RUN pip wheel --no-cache-dir --wheel-dir /wheels -r requirements-agent.txt
+
+
+# ---------- Stage 2: small runtime image ----------
+FROM python:3.12.13-slim-bookworm@sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2 AS runtime
+
+LABEL org.opencontainers.image.title="campus-agent" \
+      org.opencontainers.image.description="LLM agent that uses the Campus Route model as a tool"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements-agent.txt .
+RUN --mount=type=bind,from=builder,source=/wheels,target=/wheels \
+    pip install --no-cache-dir --no-index --find-links=/wheels -r requirements-agent.txt
+
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home app
+
+# the agent reuses normalize_text from Part 1 (same text cleaning everywhere)
+COPY --chown=app:app app/__init__.py app/text.py ./app/
+COPY --chown=app:app agent/ ./agent/
+
+USER 10001:10001
+
+EXPOSE 8002
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+
+CMD ["uvicorn", "agent.main:app", "--host", "0.0.0.0", "--port", "8002"]
