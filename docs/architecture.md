@@ -103,3 +103,21 @@ flowchart LR
 - **Liveness probe** on `/health`: a stuck process is restarted.
 - **Requests and limits:** 100m CPU / 256Mi memory requested, 500m CPU / 512Mi memory limit per pod.
 - The image runs as the non-root user 10001 (set in the `Dockerfile`).
+
+## Part 2: agent flow
+
+```mermaid
+flowchart TD
+    S[Student] -->|POST /chat| A[Agent API<br/>agent/main.py, port 8002]
+    A --> G1{Input guardrails<br/>length, prompt injection}
+    G1 -->|blocked| R[Polite refusal<br/>LLM is not called]
+    G1 -->|allowed| P[PII redaction<br/>EMAIL, PHONE, IDs]
+    P --> L[LLM on Ollama<br/>qwen2.5:3b]
+    L -->|tool call: route_message| T[Part 1 API<br/>POST /predict, port 8000]
+    T -->|department + confidence| L
+    L --> G2[Output guardrail<br/>remove PII]
+    G2 --> J[JSON answer<br/>department, tool calls, tokens, latency]
+```
+
+The agent never sends the original message to the LLM or the tool, only the cleaned text. If Ollama is down,
+the agent still calls the Part 1 model and answers with a template (graceful degradation).

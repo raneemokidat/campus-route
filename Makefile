@@ -3,7 +3,7 @@ PYTHON ?= python3
 PORT ?= 8000
 PY := .venv/bin/python
 
-.PHONY: up install train track gate test lint run docker-build docker-run clean
+.PHONY: up install train track gate test lint run docker-build docker-run agent agent-docker-build clean
 
 ## One command: install, train, build the image and run it on http://localhost:$(PORT)
 up: train docker-build docker-run
@@ -39,6 +39,13 @@ docker-build:
 
 docker-run:
 	docker run --rm -p $(PORT):8000 --name campus-route $(IMAGE)
+
+## Part 2 agent on http://localhost:8002 (needs `make run` on 8000 and Ollama on 11434)
+agent: .venv
+	$(PY) -m uvicorn agent.main:app --reload --port 8002
+
+agent-docker-build:
+	docker build -f Dockerfile.agent -t campus-agent:local .
 
 clean:
 	rm -rf .venv models mlruns mlflow.db .pytest_cache .ruff_cache
