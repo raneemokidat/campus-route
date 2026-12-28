@@ -25,5 +25,18 @@ services:
     volumes:
       - mlflow_data:/mlflow
 
+  # Prometheus for the agent metrics and the SLO alerts (Part 2)
+  # start it with: make monitoring-up  ->  http://localhost:9090/alerts
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+    extra_hosts:
+      # lets Prometheus (in Docker) reach the agent running on the laptop
+      - "host.docker.internal:host-gateway"
+
 volumes:
   mlflow_data:

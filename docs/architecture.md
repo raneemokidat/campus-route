@@ -117,6 +117,8 @@ flowchart TD
     T -->|department + confidence| L
     L --> G2[Output guardrail<br/>remove PII]
     G2 --> J[JSON answer<br/>department, tool calls, tokens, latency]
+    A -.->|GET /metrics| M[Prometheus<br/>SLO alert rules]
+    M -.-> D[Grafana dashboard]
 ```
 
 The agent never sends the original message to the LLM or the tool, only the cleaned text. If Ollama is down,

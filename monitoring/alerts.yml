@@ -1,0 +1,60 @@
+# SLO and alerts for the Campus Route agent. See docs/slo.md for what each one means and what to do.
+#
+# SLO: 95% of /chat requests are answered in under 15 seconds.
+#
+# Note: Prometheus 3 stores histogram buckets as le="15.0" (not le="15").
+groups:
+  - name: campus-agent-slo
+    rules:
+      # SLI = share of /chat requests answered in under 15 s, over the last 10 minutes
+      - record: agent:latency_sli:ratio_rate10m
+        expr: |
+          sum(rate(agent_request_latency_seconds_bucket{le="15.0"}[10m]))
+          /
+          sum(rate(agent_request_latency_seconds_count[10m]))
+
+      # the SLO alert: fewer than 95% of chats were fast enough for 5 minutes in a row
+      - alert: AgentLatencySLOBreach
+        expr: agent:latency_sli:ratio_rate10m < 0.95
+        for: 5m
+        labels:
+          severity: page
+          slo: chat-latency
+        annotations:
+          summary: "Agent SLO breached: only {{ $value | humanizePercentage }} of chats answered in under 15 s"
+          description: "SLO is 95% of /chat requests under 15 s. Check Ollama (is the model loaded? CPU busy?) and the traces. See docs/slo.md."
+
+  - name: campus-agent-health
+    rules:
+      # more than 5% of chats fail (503 = the Part 1 router is down)
+      - alert: AgentHighErrorRate
+        expr: |
+          sum(rate(agent_requests_total{status="error"}[5m]))
+          /
+          sum(rate(agent_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of agent chats fail"
+          description: "The Part 1 router (POST /predict) is probably down. Check it with curl localhost:8000/ready."
+
+      # the LLM is down: the agent still answers with the Part 1 model, but with template text
+      - alert: AgentLLMDegraded
+        expr: sum(rate(agent_requests_total{status="degraded"}[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ollama is not answering, the agent is using template answers"
+          description: "Check Ollama with: ollama list  (or curl localhost:11434/api/tags)."
+
+      # Prometheus cannot scrape the agent at all
+      - alert: AgentDown
+        expr: up{job="campus-agent"} == 0
+        for: 1m
+        labels:
+          severity: page
+        annotations:
+          summary: "The agent is down (Prometheus cannot reach /metrics)"
+          description: "Start it again with: make agent"
