@@ -128,6 +128,8 @@ agent/             Part 2: LLM agent
   guardrails.py    input limits, prompt injection, PII redaction
   llm.py           Ollama client
   tools.py         route_message tool = Part 1 POST /predict
+  metrics.py       Prometheus metrics (GET /metrics)
+monitoring/        Prometheus config, SLO alert rules + their tests, traffic script
 data/messages.csv  labeled dataset
 tests/             pytest tests (train a temp model, no files needed)
 Dockerfile         multi-stage, non-root, healthcheck
@@ -244,6 +246,7 @@ tracing, the dashboard and the cost report can use them.
 | `GET /health` | liveness: the process is alive |
 | `GET /ready` | readiness: 503 until both Ollama and the Part 1 API answer |
 | `POST /chat` | ask the agent (`{"message": "..."}`) |
+| `GET /metrics` | Prometheus metrics for the SLO alerts and the dashboard |
 
 **Guardrails** (`agent/guardrails.py`), checked before the LLM and again on the answer:
 
@@ -265,6 +268,17 @@ down, the agent still routes the message with the Part 1 model and returns a tem
 | `LLM_TIMEOUT` | `120` seconds |
 | `MAX_INPUT_CHARS` | `1000` |
 
+**SLO and alerts** ([docs/slo.md](docs/slo.md)): **95% of `/chat` requests are answered in under 15 seconds.**
+The agent exports Prometheus metrics on `GET /metrics` (traffic, errors, latency, tokens, drift, guardrail
+blocks). `monitoring/alerts.yml` has the SLO alert plus error-rate, degraded-LLM and agent-down alerts, and
+`monitoring/alerts_test.yml` tests them with promtool.
+
+```bash
+make monitoring-up    # Prometheus on http://localhost:9090/alerts
+make traffic          # send real questions, prints p50 / p95
+make alerts-test      # promtool unit tests for the alert rules
+```
+
 Image: `make agent-docker-build` (`Dockerfile.agent`, same Lab 2 practices as the Part 1 image, port 8002).
 Tests: `tests/test_guardrails.py`, `tests/test_agent.py`, `tests/test_agent_api.py` use a fake LLM,
 so they run in CI without Ollama; one test runs the agent against the real Part 1 model.
@@ -276,8 +290,11 @@ so they run in CI without Ollama; one test runs the agent against the real Part 
 - [Cost estimate](COST.md)
 - [Branch protection](docs/branch-protection.md)
 - [Team plan](docs/team-plan.md)
+- [SLO and alerts](docs/slo.md)
 
 ## Team
+
+### Part 1
 
 | Member | Part |
 |---|---|
@@ -285,3 +302,12 @@ so they run in CI without Ollama; one test runs the agent against the real Part 
 | Sewar Khazaleh | CI pipeline + security scan + image push + architecture diagram |
 | Zaina Al-Hatamleh | MLflow tracking + promotion gate + COST.md |
 | Sarah Bourini | Kubernetes / minikube + GitOps + runbook |
+
+### Part 2
+
+| Member | Part |
+|---|---|
+| Raneem Okidat | Agent (tool calling to Part 1 /predict) + guardrails + SLO and alerts |
+| Sewar Khazaleh | Golden-set evaluation in CI + tracing + model-selection memo |
+| Zaina Al-Hatamleh | Grafana dashboard + COST.md (measured cost, one optimisation) |
+| Sarah Bourini | Ollama on minikube via Argo CD + Kubernetes manifests |

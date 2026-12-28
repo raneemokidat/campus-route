@@ -3,7 +3,7 @@ PYTHON ?= python3
 PORT ?= 8000
 PY := .venv/bin/python
 
-.PHONY: up install train track gate test lint run docker-build docker-run agent agent-docker-build clean
+.PHONY: up install train track gate test lint run docker-build docker-run agent agent-docker-build monitoring-up alerts-test traffic clean
 
 ## One command: install, train, build the image and run it on http://localhost:$(PORT)
 up: train docker-build docker-run
@@ -46,6 +46,18 @@ agent: .venv
 
 agent-docker-build:
 	docker build -f Dockerfile.agent -t campus-agent:local .
+
+## Prometheus with the SLO alert rules on http://localhost:9090 (scrapes the agent on :8002)
+monitoring-up:
+	docker compose up -d prometheus
+
+## unit tests for monitoring/alerts.yml with promtool
+alerts-test:
+	docker run --rm -v "$(CURDIR)/monitoring:/m" --entrypoint promtool prom/prometheus:v3.17.0 test rules /m/alerts_test.yml
+
+## send real questions to the agent and print p50 / p95 latency
+traffic: .venv
+	$(PY) -m monitoring.traffic
 
 clean:
 	rm -rf .venv models mlruns mlflow.db .pytest_cache .ruff_cache
