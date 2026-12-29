@@ -38,5 +38,13 @@ services:
       # lets Prometheus (in Docker) reach the agent running on the laptop
       - "host.docker.internal:host-gateway"
 
+  # OpenTelemetry trace receiver and UI for the Part 2 agent.
+  # Run with: docker compose up -d jaeger, then set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+  jaeger:
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686"
+      - "4318:4318"
+
 volumes:
   mlflow_data:

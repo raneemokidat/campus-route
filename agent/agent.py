@@ -17,9 +17,12 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from opentelemetry.trace import Status, StatusCode
+
 from agent.guardrails import DEFAULT_MAX_CHARS, check_input, check_output
 from agent.llm import LLMError
 from agent.tools import ROUTE_TOOL
+from agent.tracing import get_tracer
 
 SYSTEM_PROMPT = """You are the Campus Route assistant for students at
 Jordan University of Science and Technology (JUST).
@@ -67,14 +70,41 @@ class AgentResult:
 
 
 class CampusAgent:
-    def __init__(self, llm, router_tool, max_steps: int = 3, max_input_chars: int = DEFAULT_MAX_CHARS):
+    def __init__(
+        self, llm, router_tool, max_steps: int = 3, max_input_chars: int = DEFAULT_MAX_CHARS, tracer=None
+    ):
         self.llm = llm
         self.router_tool = router_tool
         self.max_steps = max_steps
         self.max_input_chars = max_input_chars
+        self.tracer = tracer or get_tracer()
 
     def run(self, message: str) -> AgentResult:
-        guard = check_input(message, self.max_input_chars)
+        with self.tracer.start_as_current_span("agent.run") as span:
+            span.set_attribute("agent.input.characters", len(message or ""))
+            try:
+                result = self._run(message)
+            except Exception as err:
+                span.record_exception(err)
+                span.set_status(Status(StatusCode.ERROR))
+                raise
+            span.set_attribute("agent.blocked", result.blocked)
+            span.set_attribute("agent.tool.calls", len(result.tool_calls))
+            span.set_attribute("agent.tokens.prompt", result.prompt_tokens)
+            span.set_attribute("agent.tokens.completion", result.completion_tokens)
+            if result.reason:
+                span.set_attribute("agent.result.reason", result.reason)
+            if result.department:
+                span.set_attribute("agent.result.department", result.department)
+            return result
+
+    def _run(self, message: str) -> AgentResult:
+        with self.tracer.start_as_current_span("agent.guardrail.input") as span:
+            guard = check_input(message, self.max_input_chars)
+            span.set_attribute("guardrail.allowed", guard.allowed)
+            span.set_attribute("guardrail.redactions", guard.redacted)
+            if guard.reason:
+                span.set_attribute("guardrail.reason", guard.reason)
         arabic = is_arabic(message or "")
         if not guard.allowed:
             english, arabic_text = REFUSALS[guard.reason]
@@ -96,14 +126,31 @@ class CampusAgent:
 
         if not result.answer:
             result.answer = fallback_answer(result, arabic)
-        result.answer = check_output(result.answer)
+        with self.tracer.start_as_current_span("agent.guardrail.output") as span:
+            before = result.answer
+            result.answer = check_output(result.answer)
+            span.set_attribute("guardrail.output_pii_removed", before != result.answer)
         return result
 
     def _loop(self, messages: list[dict], clean_text: str, result: AgentResult) -> str:
+        llm_call_index = 0
         for _ in range(self.max_steps):
-            reply = self.llm.chat(messages, tools=[ROUTE_TOOL])
-            result.prompt_tokens += reply.get("prompt_eval_count", 0)
-            result.completion_tokens += reply.get("eval_count", 0)
+            llm_call_index += 1
+            with self.tracer.start_as_current_span("agent.llm.chat") as span:
+                span.set_attribute("llm.call.index", llm_call_index)
+                model = getattr(self.llm, "model", None)
+                if model:
+                    span.set_attribute("llm.model", model)
+                try:
+                    reply = self.llm.chat(messages, tools=[ROUTE_TOOL])
+                except LLMError as err:
+                    span.record_exception(err)
+                    span.set_status(Status(StatusCode.ERROR))
+                    raise
+                result.prompt_tokens += reply.get("prompt_eval_count", 0)
+                result.completion_tokens += reply.get("eval_count", 0)
+                span.set_attribute("llm.tokens.prompt", reply.get("prompt_eval_count", 0))
+                span.set_attribute("llm.tokens.completion", reply.get("eval_count", 0))
             message = reply.get("message", {})
             calls = message.get("tool_calls") or []
 
@@ -144,7 +191,17 @@ class CampusAgent:
                 arguments = json.loads(arguments or "{}")
             text = arguments.get("text") or clean_text
             text = check_input(text, self.max_input_chars).text or clean_text
-            output = self.router_tool(text)  # ToolError goes up to the API (-> 503)
+            with self.tracer.start_as_current_span("agent.tool.route_message") as span:
+                span.set_attribute("tool.forced", forced)
+                try:
+                    output = self.router_tool(text)  # ToolError goes up to the API (-> 503)
+                except Exception as err:
+                    span.record_exception(err)
+                    span.set_status(Status(StatusCode.ERROR))
+                    raise
+                span.set_attribute("tool.result.department", output.get("department", "unknown"))
+                if output.get("confidence") is not None:
+                    span.set_attribute("tool.result.confidence", float(output["confidence"]))
             result.department = output.get("department")
             result.confidence = output.get("confidence")
             result.needs_review = bool(output.get("needs_review", False))

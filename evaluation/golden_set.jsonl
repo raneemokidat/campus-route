@@ -1,0 +1,24 @@
+{"id":"finance-en-01","text":"I paid the tuition through eFAWATEERcom but the portal still shows an unpaid balance","expected_department":"finance"}
+{"id":"finance-ar-01","text":"هل بقدر أقسط رسوم الفصل على دفعتين؟","expected_department":"finance"}
+{"id":"finance-en-02","text":"My card was charged twice for the semester fees; how can I request a refund?","expected_department":"finance"}
+{"id":"finance-ar-02","text":"دفعت رسوم الساعات ولسا النظام حاسبني مديون","expected_department":"finance"}
+{"id":"housing-en-01","text":"The heating in my student dorm has not worked since yesterday","expected_department":"housing"}
+{"id":"housing-ar-01","text":"بقدر أنقل من غرفتي الحالية لغرفة ثانية في السكن؟","expected_department":"housing"}
+{"id":"housing-en-02","text":"I lost my residence access card and need a replacement","expected_department":"housing"}
+{"id":"housing-ar-02","text":"الثلاجة خربانة بالمطبخ المشترك بسكن الطالبات","expected_department":"housing"}
+{"id":"it-en-01","text":"I forgot my university email password and cannot sign in","expected_department":"it_support"}
+{"id":"it-ar-01","text":"شبكة واي فاي الجامعة بتفصل عن اللابتوب كل شوي","expected_department":"it_support"}
+{"id":"it-en-02","text":"Teams says my university account does not have a license","expected_department":"it_support"}
+{"id":"it-ar-02","text":"برنامج أوفيس ما برضى يتفعل بحساب الطالب","expected_department":"it_support"}
+{"id":"library-en-01","text":"Can I borrow a book for two weeks from the library?","expected_department":"library"}
+{"id":"library-ar-01","text":"كيف بمدد استعارة الكتاب من المكتبة؟","expected_department":"library"}
+{"id":"library-en-02","text":"I cannot open the library database from home","expected_department":"library"}
+{"id":"library-ar-02","text":"وين بلاقي مواعيد دوام المكتبة خلال رمضان؟","expected_department":"library"}
+{"id":"registration-en-01","text":"The section is full and I cannot add the course to my schedule","expected_department":"registration"}
+{"id":"registration-ar-01","text":"طلعلي تعارض بين محاضرتين وأنا بسجل المواد","expected_department":"registration"}
+{"id":"registration-en-02","text":"How do I withdraw from a class before the deadline?","expected_department":"registration"}
+{"id":"registration-ar-02","text":"متى بفتح تسجيل الفصل الصيفي؟","expected_department":"registration"}
+{"id":"affairs-en-01","text":"How can I sign up for one of the student activity clubs?","expected_department":"student_affairs"}
+{"id":"affairs-ar-01","text":"بدي أحجز موعد مع المرشدة النفسية بالجامعة","expected_department":"student_affairs"}
+{"id":"affairs-en-02","text":"Where can I report a conflict with another student?","expected_department":"student_affairs"}
+{"id":"affairs-ar-02","text":"كيف بقدم على صندوق دعم الطلبة المحتاجين؟","expected_department":"student_affairs"}

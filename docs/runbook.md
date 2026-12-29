@@ -39,14 +39,17 @@ Revert the pull request that changed the model (data, settings and `champion.jso
 
 ## CI pipeline
 
-The pipeline is in `.github/workflows/ci.yml` and runs on every pull request and every push to `main`.
+The pipeline is in `.github/workflows/ci.yml` and runs for pull requests targeting `main` and pushes to `main`.
 
 | Job | Steps |
 |---|---|
-| `Lint and test` | `ruff check .`, `pytest` |
-| `Build, scan and push image` | train + MLflow (`training.track`), promotion gate (`training.promote`), `docker build`, Trivy scan, push to GHCR (only on `main`) |
+| `Lint and test` | install development dependencies, run `ruff check .` and `pytest` |
+| `Build and scan image` | train + MLflow (`training.track`), golden-set evaluation, promotion gate (`training.promote`), build the Part 1 image, Trivy scan; save the scan report as a workflow artifact |
+| `Publish image to GHCR` | only after build and scan pass on a push to `main`, load the exact scanned image and push the full commit SHA and `latest` tags |
 
-Find the result: GitHub repo → **Actions** tab → click the run → click the red step to see the log.
+Find scan output: GitHub repo → **Actions** → select the run → open **Build and scan image** for the Trivy table,
+or download its `trivy-report-<commit>` artifact. A report is retained for 14 days. Pull requests run the same
+build and scan but do not publish.
 
 ### The CI is red. What now?
 
@@ -55,25 +58,62 @@ Find the result: GitHub repo → **Actions** tab → click the run → click the
 | Lint (ruff) | style problem or unused import | run `make lint` locally, fix, push again |
 | Run tests (pytest) | a test broke | run `make test` locally, read the failing test, fix the code |
 | Train model and log the run in MLflow | data file is broken (missing column, unknown department) | check the last change to `data/messages.csv` |
+| Golden-set evaluation | candidate router missed an accuracy, macro-F1 or per-department recall threshold | inspect the JSON and case IDs in the Actions summary; check for label drift or a changed confidence/fallback behavior before changing the gate |
 | Promotion gate | the new model is worse than the champion, or a department F1 is below 0.50 | see the gate message in the log; improve the model or revert the data/settings change |
 | Build Docker image | `models/model.joblib` missing or a bad `Dockerfile` change | run `make train` then `make docker-build` locally |
 | Security scan (Trivy) | a package or the base image has a HIGH/CRITICAL problem that already has a fix | read the table in the log, bump the package version in `requirements.txt` (or the base image digest), push again |
-| Push image to GHCR | no permission to write packages | Settings → Actions → General → Workflow permissions → **Read and write** |
+| Publish image to GHCR | `GITHUB_TOKEN` cannot write packages | Confirm the `publish` job has `packages: write`. In repository Settings → Actions → General, allow the workflow token read and write permissions. If the package already exists, open its **Package settings → Manage Actions access** and grant this repository access. |
 
 Re-run a job that failed for a random reason (network timeout): open the run → **Re-run failed jobs**.
 
 ### Where are the images?
 
-GitHub repo → **Packages** (right side) → `campus-route`. Every push to `main` creates two tags:
+GitHub repo → **Packages** (right side) → `campus-route`. Every successful push to `main` creates two tags from
+the image that passed Trivy:
 
-- `ghcr.io/raneemokidat/campus-route:<git sha>`: one per commit, used for deploys and rollbacks
-- `ghcr.io/raneemokidat/campus-route:latest`: always the newest
+- `ghcr.io/raneemokidat/campus-route:<full git sha>`: one per commit, used for deploys and rollbacks
+- `ghcr.io/raneemokidat/campus-route:latest`: newest successful main build
 
 Run any version locally:
 
 ```bash
 docker run --rm -p 8080:8000 ghcr.io/raneemokidat/campus-route:<git sha>
 ```
+
+## Part 2: golden-set evaluation
+
+`evaluation/golden_set.jsonl` contains four labeled English/Arabic messages for each of the six departments.
+It is separate from the training CSV. After `models/model.joblib` exists, run:
+
+```bash
+python -m evaluation.evaluate_golden --model models/model.joblib --json-output models/golden_metrics.json
+```
+
+The command uses the same configured confidence threshold and `front_desk` fallback as the API. It exits with
+code 1 if accuracy is below 0.75, macro F1 is below 0.70, or any department recall is below 0.50. In CI, the
+metrics and misclassified case IDs appear in the Actions run summary. To retrain and then evaluate locally, use
+`make golden-eval`.
+
+## Part 2: agent traces
+
+The agent records OpenTelemetry spans for the request flow, guardrails, Ollama calls and the `route_message`
+tool. It does not attach message text, prompts, answers or PII to spans. Start Jaeger and the agent with OTLP
+export enabled:
+
+```bash
+docker compose up -d jaeger
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 make agent
+```
+
+Open `http://localhost:16686`, select service `campus-route-agent`, and open a trace. Jaeger in this Compose
+setup stores traces in memory, so restarting its container clears them. If no OTLP endpoint is configured, the
+agent still creates spans but does not export them. Stop the trace UI with `docker compose stop jaeger`.
+
+## Part 2: model-selection memo
+
+See [docs/model-selection.md](model-selection.md) for the comparison of `qwen2.5:3b` and `qwen2.5:7b`. Keep
+the current 3B default until both tags have been tested on the same CPU, prompt and held-out examples. The
+router golden-set scores measure the Part 1 tool, not LLM answer quality.
 
 ## Kubernetes on minikube
 

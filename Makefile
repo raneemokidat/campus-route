@@ -3,7 +3,7 @@ PYTHON ?= python3
 PORT ?= 8000
 PY := .venv/bin/python
 
-.PHONY: up install train track gate test lint run docker-build docker-run agent agent-docker-build monitoring-up alerts-test traffic clean
+.PHONY: up install train track gate golden-eval test lint run docker-build docker-run agent agent-docker-build monitoring-up tracing-up alerts-test traffic clean
 
 ## One command: install, train, build the image and run it on http://localhost:$(PORT)
 up: train docker-build docker-run
@@ -24,6 +24,10 @@ track: .venv
 ## Promotion gate: fails if the new model is worse than training/champion.json
 gate: .venv
 	$(PY) -m training.promote
+
+## Evaluate the trained route model on the Part 2 golden set
+golden-eval: train
+	$(PY) -m evaluation.evaluate_golden --model models/model.joblib --json-output models/golden_metrics.json
 
 test: .venv
 	$(PY) -m pytest
@@ -50,6 +54,10 @@ agent-docker-build:
 ## Prometheus with the SLO alert rules on http://localhost:9090 (scrapes the agent on :8002)
 monitoring-up:
 	docker compose up -d prometheus
+
+## Jaeger UI and OTLP receiver for Part 2 agent traces
+tracing-up:
+	docker compose up -d jaeger
 
 ## unit tests for monitoring/alerts.yml with promtool
 alerts-test:
