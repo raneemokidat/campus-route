@@ -26,26 +26,38 @@ The training code reads the labeled CSV dataset, creates a stratified train/test
 
 ```mermaid
 flowchart TD
-    A[Pull request or push to main] --> B[GitHub Actions]
-    B --> C[Ruff lint + Pytest]
-    C --> D[Train candidate + log run in MLflow]
-    D --> E{Promotion gate<br/>vs training/champion.json}
-    E -->|REJECTED| X[CI fails: nothing is built or pushed]
-    E -->|KEPT or PROMOTED| F[Docker build]
-    F --> G[Trivy vulnerability scan]
-    G --> H{Push to main?}
-    H -->|No, pull request| I[Checks complete]
-    H -->|Yes| J[Push image to GHCR as :git-sha and :latest]
+    A[Pull request to main or push to main] --> B[GitHub Actions]
+    B --> C[Lint and test<br/>ruff + pytest]
+    C --> D[Train candidate<br/>training.track]
+    D --> E[Golden-set evaluation<br/>24 held-out cases]
+    E -->|Below quality thresholds| X[CI fails<br/>no image published]
+    E -->|Pass| P[Promotion gate<br/>training.promote]
+    P -->|Rejected| X
+    P -->|Kept or promoted| F[Build Part 1 Docker image]
+    F --> G[Trivy scan<br/>HIGH / CRITICAL fail]
+    G --> H{Push event on main?}
+    H -->|No: pull request| I[Checks and scan report]
+    H -->|Yes| J[Publish same scanned image<br/>to GHCR]
+    J --> K[Full commit SHA tag]
+    J --> L[latest tag]
 ```
 
 ## CI jobs
 
-1. **Lint and test:** installs the development requirements, runs `ruff check .` and `pytest`.
-2. **Build, scan and push** (only if job 1 passed):
+1. **Lint and test:** installs the development requirements and runs `ruff check .` and `pytest`.
+2. **Build and scan** (only if job 1 passed):
    - trains the candidate model and logs the run in MLflow (`python -m training.track`)
+   - evaluates the generated router against `evaluation/golden_set.jsonl`; CI fails below 0.75 accuracy,
+     0.70 macro F1 or 0.50 recall for any department
    - runs the promotion gate (`python -m training.promote`); a worse model fails the job here
-   - builds the Docker image and scans it with Trivy
-   - on `main` only, pushes the image to GHCR
+   - builds the Part 1 image from `Dockerfile` and scans it with Trivy
+   - prints the Trivy table in the run log and uploads a report artifact (14-day retention)
+3. **Publish image to GHCR:** runs only on `main` after a successful scan; loads and publishes the exact image
+   artifact that Trivy scanned. Pull requests never receive package-write permission and never publish images.
+
+The agent image built from `Dockerfile.agent` is not part of this workflow; the CI release artifact is the Part 1
+`campus-route` image used by the Kubernetes manifest. This keeps the workflow aligned with the member 2 Part 1
+scope in `docs/team-plan.md`.
 
 ## Promotion gate
 
@@ -62,9 +74,11 @@ champion goes through a reviewed pull request.
 ## Security and permissions
 
 - Pull requests are built and scanned but never publish images.
-- Only the build job has `packages: write`; everything else is read-only.
+- The test and build/scan jobs have read-only repository permissions. Only the `publish` job receives `packages: write`.
 - GHCR login uses the temporary `GITHUB_TOKEN` from GitHub Actions. No personal token is stored in the repository.
-- Images are tagged with the Git commit SHA, so every running pod can be traced back to a commit.
+- The exact image scanned by Trivy is passed to the publish job as a short-lived workflow artifact; it is not rebuilt
+  between scan and push.
+- Main images are tagged with the full Git commit SHA and `latest`. The SHA tag identifies a specific source commit.
 - Trivy fails the job on CRITICAL/HIGH findings that already have a fix (`ignore-unfixed` skips findings without a fix).
 
 ## Runtime endpoints
@@ -117,9 +131,17 @@ flowchart TD
     T -->|department + confidence| L
     L --> G2[Output guardrail<br/>remove PII]
     G2 --> J[JSON answer<br/>department, tool calls, tokens, latency]
-    A -.->|GET /metrics| M[Prometheus<br/>SLO alert rules]
-    M -.-> D[Grafana dashboard]
+    A -.->|GET /metrics scrape| M[Prometheus<br/>SLO and alert rules]
+    A -.->|OTLP spans<br/>no prompt/message text| J[Jaeger trace receiver and UI]
 ```
 
 The agent never sends the original message to the LLM or the tool, only the cleaned text. If Ollama is down,
 the agent still calls the Part 1 model and answers with a template (graceful degradation).
+Prometheus scrapes `/metrics` and evaluates the alert rules in `monitoring/alerts.yml`; this project snapshot
+does not include a Grafana deployment or dashboard configuration.
+
+OpenTelemetry spans cover `agent.run`, both guardrails, each Ollama chat call and each route tool call. Only
+duration, token/call counts, model, department and status metadata are recorded. Export is enabled by setting
+`OTEL_EXPORTER_OTLP_ENDPOINT`; local Jaeger is available with `docker compose up -d jaeger`. The 24-case
+golden set evaluates the deterministic Part 1 routing tool in CI without requiring an Ollama model download.
+See [docs/model-selection.md](model-selection.md) for the 3B/7B comparison and the unmeasured criteria.

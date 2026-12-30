@@ -7,3 +7,5 @@ ruff==0.16.9
 mlflow==3.17.0
 # the agent metrics (agent/metrics.py) are tested in CI too
 prometheus-client==0.27.0
+# Part 2 trace spans and the in-memory exporter used by their tests
+-r requirements-agent.txt

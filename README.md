@@ -102,9 +102,10 @@ make train          # writes models/model.joblib and models/metrics.json
 
 ```bash
 make install        # virtualenv + dependencies
-make test           # 29 tests (API, model, training, text cleaning, promotion gate)
+make test           # API, model, training, golden-set, guardrail and trace tests
 make lint           # ruff
 make run            # uvicorn with --reload on :8000
+make golden-eval    # train, then evaluate the independent Part 2 golden set
 ```
 
 ## Project structure
@@ -122,6 +123,7 @@ training/
   track.py         train + log the run in MLflow
   promote.py       promotion gate (new model vs champion)
   champion.json    scores of the production model
+evaluation/        Part 2 golden cases and deterministic evaluation gate
 agent/             Part 2: LLM agent
   main.py          FastAPI app (/health, /ready, /chat)
   agent.py         the agent loop: guardrails -> LLM -> tool -> LLM
@@ -129,13 +131,14 @@ agent/             Part 2: LLM agent
   llm.py           Ollama client
   tools.py         route_message tool = Part 1 POST /predict
   metrics.py       Prometheus metrics (GET /metrics)
+  tracing.py       OpenTelemetry spans and OTLP export setup
 monitoring/        Prometheus config, SLO alert rules + their tests, traffic script
 data/messages.csv  labeled dataset
 tests/             pytest tests (train a temp model, no files needed)
 Dockerfile         multi-stage, non-root, healthcheck
 Dockerfile.agent   same practices, image for the agent
 Makefile           one-command workflows
-.github/workflows/ci.yml  CI: lint, tests, MLflow + gate, build, Trivy scan, push to GHCR
+.github/workflows/ci.yml  CI: lint, tests, golden eval, MLflow + gate, build, Trivy scan, GHCR publish
 docs/team-plan.md  who does what + interfaces between parts
 docs/runbook.md    run, deploy, release, roll back, troubleshoot
 COST.md            cost estimate
@@ -157,15 +160,20 @@ argocd/            Argo CD application (GitOps)
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+`.github/workflows/ci.yml` runs on pull requests targeting `main` and pushes to `main`:
 
-1. **Lint and test:** `ruff check .` and `pytest` (29 tests).
-2. **Build, scan and push:** train the model and log it in MLflow, run the **promotion gate**, `docker build`,
-   **Trivy** security scan (fails on HIGH/CRITICAL problems that have a fix), then push to **GHCR** as
-   `ghcr.io/raneemokidat/campus-route:<git sha>` and `:latest`. Pull requests are built and scanned but never pushed.
+1. **Lint and test:** install the development requirements, run `ruff check .` and `pytest`.
+2. **Golden-set evaluation:** evaluate the trained route model on `evaluation/golden_set.jsonl` without requiring
+   Ollama in CI. The gate requires at least 0.75 accuracy, 0.70 macro F1 and 0.50 recall for every department;
+   metrics and misclassified case IDs are added to the GitHub Actions run summary.
+3. **Build and scan:** train and log the candidate with `training.track`, check it with `training.promote`,
+   build the Part 1 `Dockerfile` image, and scan it with Trivy. HIGH and CRITICAL findings with a fix fail the job.
+   The scan table is in the job log and the report is uploaded as a short lived workflow artifact.
+4. **Publish:** after the same scanned image passes, a separate least-privilege job pushes it to GHCR on `main`
+   with the full commit SHA and `latest` tags. Pull requests build and scan but never publish.
 
-`main` is protected: changes go through a pull request with one review and a green CI.
-If the CI is red, see [docs/runbook.md](docs/runbook.md#ci-pipeline).
+Configure `main` branch protection to require a pull request, one review and the CI checks. If CI is red,
+see [docs/runbook.md](docs/runbook.md#ci-pipeline).
 
 ## MLflow and promotion gate
 
@@ -238,15 +246,15 @@ curl -s -X POST localhost:8002/chat -H 'Content-Type: application/json' \
   -d '{"message": "دفعت الرسوم بس البوابة لسا بتقول علي مبلغ"}'
 ```
 
-The answer also returns the department, the tool calls, the token counts and the latency, so the
-tracing, the dashboard and the cost report can use them.
+The answer also returns the department, the tool calls, token counts and latency, so tracing, monitoring
+and the cost report can use them.
 
 | Endpoint | What it does |
 |---|---|
 | `GET /health` | liveness: the process is alive |
 | `GET /ready` | readiness: 503 until both Ollama and the Part 1 API answer |
 | `POST /chat` | ask the agent (`{"message": "..."}`) |
-| `GET /metrics` | Prometheus metrics for the SLO alerts and the dashboard |
+| `GET /metrics` | Prometheus metrics for the SLO and alert rules |
 
 **Guardrails** (`agent/guardrails.py`), checked before the LLM and again on the answer:
 
@@ -279,6 +287,29 @@ make traffic          # send real questions, prints p50 / p95
 make alerts-test      # promtool unit tests for the alert rules
 ```
 
+### Traces
+
+The agent creates OpenTelemetry spans for each `/chat` run, input/output guardrail, Ollama call and Part 1
+`route_message` tool call. Spans include duration, call/token counts, model name, department and error status.
+They never store message text, prompts, answers, emails or IDs. Start the local Jaeger receiver and UI:
+
+```bash
+docker compose up -d jaeger
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 make agent
+```
+
+Open <http://localhost:16686> and select service `campus-route-agent`. Jaeger uses in-memory storage in this
+development setup, so traces disappear when its container is restarted. OpenTelemetry export is optional; with
+no `OTEL_EXPORTER_OTLP_ENDPOINT`, spans are not exported. The Python OTLP/HTTP exporter is included in both
+the agent runtime and development requirements.
+
+### Golden-set data
+
+The 24 labeled cases in `evaluation/golden_set.jsonl` are separate from `data/messages.csv`; there are four
+English/Arabic cases per department. `python -m evaluation.evaluate_golden` scores the trained classifier
+through the same confidence threshold and `front_desk` fallback as the API. See
+[docs/model-selection.md](docs/model-selection.md) for the comparison and measurement limits.
+
 Image: `make agent-docker-build` (`Dockerfile.agent`, same Lab 2 practices as the Part 1 image, port 8002).
 Tests: `tests/test_guardrails.py`, `tests/test_agent.py`, `tests/test_agent_api.py` use a fake LLM,
 so they run in CI without Ollama; one test runs the agent against the real Part 1 model.
@@ -291,6 +322,7 @@ so they run in CI without Ollama; one test runs the agent against the real Part 
 - [Branch protection](docs/branch-protection.md)
 - [Team plan](docs/team-plan.md)
 - [SLO and alerts](docs/slo.md)
+- [Model-selection memo](docs/model-selection.md)
 
 ## Team
 

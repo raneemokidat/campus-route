@@ -22,6 +22,7 @@ from agent.llm import OllamaClient
 from agent.metrics import CONTENT_TYPE, AgentMetrics
 from agent.schemas import AgentHealth, ChatRequest, ChatResponse
 from agent.tools import RouterTool, ToolError
+from agent.tracing import configure_tracing
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("campus_agent")
@@ -32,6 +33,7 @@ def create_app(
     agent: CampusAgent | None = None,
     metrics: AgentMetrics | None = None,
 ) -> FastAPI:
+    configure_tracing()
     settings = settings or get_agent_settings()
     metrics = metrics or AgentMetrics()
     if agent is None:

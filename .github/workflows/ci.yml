@@ -1,6 +1,5 @@
 name: CI
 
-# runs on every pull request to main and on every push to main
 on:
   push:
     branches: [main]
@@ -11,7 +10,6 @@ permissions:
   contents: read
 
 env:
-  # image name on GitHub Container Registry, e.g. ghcr.io/raneemokidat/campus-route
   IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
@@ -19,7 +17,7 @@ jobs:
     name: Lint and test
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
+      - name: Check out source
         uses: actions/checkout@v7
 
       - name: Set up Python
@@ -30,23 +28,20 @@ jobs:
           cache-dependency-path: requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt
 
-      - name: Lint (ruff)
+      - name: Lint
         run: ruff check .
 
-      - name: Run tests (pytest)
+      - name: Run tests
         run: pytest
 
-  build:
-    name: Build, scan and push image
-    needs: test # only build if lint + tests passed
+  build-and-scan:
+    name: Build and scan image
+    needs: test
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write # needed to push the image to GHCR
     steps:
-      - name: Checkout code
+      - name: Check out source
         uses: actions/checkout@v7
 
       - name: Set up Python
@@ -57,41 +52,90 @@ jobs:
           cache-dependency-path: requirements-dev.txt
 
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt
 
-      - name: Train model and log the run in MLflow
+      - name: Train and log candidate model
         run: python -m training.track --data data/messages.csv --out models
 
-      - name: Promotion gate (new model vs champion)
-        # REJECTED exits with code 1 -> the job stops here and nothing is built or pushed
+      - name: Evaluate the router on the golden set
+        run: >-
+          python -m evaluation.evaluate_golden
+          --model models/model.joblib
+          --json-output models/golden_metrics.json
+          --summary-file "$GITHUB_STEP_SUMMARY"
+
+      - name: Check model promotion gate
         run: python -m training.promote
 
-      - name: Show model scores in the run summary
+      - name: Add model metrics to the run summary
         if: always()
         run: |
           echo "### Model scores" >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
-          cat models/metrics.json >> "$GITHUB_STEP_SUMMARY" || true
+          cat models/metrics.json >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build Docker image
-        run: docker build -t "$IMAGE:${{ github.sha }}" .
+      - name: Build image
+        run: docker build --tag "$IMAGE:${GITHUB_SHA}" .
 
-      - name: Security scan (Trivy)
-        # v0.36.0 is a safe release (older tags were compromised in March 2026)
-        uses: aquasecurity/trivy-action@v0.36.0
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: ${{ env.IMAGE }}:${{ github.sha }}
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true # only fail on problems that already have a fix
-          exit-code: "1" # fail the job if something is found
           format: table
+          output: trivy-results.txt
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
 
-      - name: Push image to GHCR
-        # only from main, never from pull requests
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Upload Trivy report
+        if: always() && hashFiles('trivy-results.txt') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report-${{ github.sha }}
+          path: trivy-results.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Save scanned image for publishing
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save "$IMAGE:${GITHUB_SHA}" --output campus-route-image.tar
+
+      - name: Upload scanned image
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-route-image-${{ github.sha }}
+          path: campus-route-image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish image to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-and-scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download scanned image
+        uses: actions/download-artifact@v4
+        with:
+          name: campus-route-image-${{ github.sha }}
+
+      - name: Load scanned image
+        run: docker load --input campus-route-image.tar
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push commit and latest tags
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker tag "$IMAGE:${{ github.sha }}" "$IMAGE:latest"
-          docker push "$IMAGE:${{ github.sha }}"
+          docker tag "$IMAGE:${GITHUB_SHA}" "$IMAGE:latest"
+          docker push "$IMAGE:${GITHUB_SHA}"
           docker push "$IMAGE:latest"
