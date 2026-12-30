@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: Campus Route
+    orgId: 1
+    folder: Campus Route
+    type: file
+    disableDeletion: false
+    options:
+      path: /etc/grafana/provisioning/dashboards
