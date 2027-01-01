@@ -1,4 +1,4 @@
-{
+﻿{
     "version":  1,
     "time":  {
                  "to":  "now",
@@ -149,7 +149,7 @@
                        "targets":  [
                                        {
                                            "refId":  "A",
-                                           "expr":  "sum by (type) (increase(agent_llm_tokens_total[5m]))"
+                                           "expr":  "sum by (kind) (increase(agent_llm_tokens_total[5m]))"
                                        }
                                    ],
                        "datasource":  {
@@ -306,3 +306,4 @@
                    }
                ]
 }
+

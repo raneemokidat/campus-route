@@ -311,3 +311,11 @@ so they run in CI without Ollama; one test runs the agent against the real Part 
 | Sewar Khazaleh | Golden-set evaluation in CI + tracing + model-selection memo |
 | Zaina Al-Hatamleh | Grafana dashboard + COST.md (measured cost, one optimisation) |
 | Sarah Bourini | Ollama on minikube via Argo CD + Kubernetes manifests |
+
+## Grafana Monitoring
+
+Start Prometheus and Grafana:
+
+    docker compose -f docker-compose.yml -f docker-compose.grafana.yml up -d prometheus grafana
+
+Open http://localhost:3000 or run make grafana.
