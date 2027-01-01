@@ -69,3 +69,7 @@ traffic: .venv
 
 clean:
 	rm -rf .venv models mlruns mlflow.db .pytest_cache .ruff_cache
+
+.PHONY: grafana
+grafana:
+	docker compose -f docker-compose.yml -f docker-compose.grafana.yml up -d prometheus grafana

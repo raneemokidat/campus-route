@@ -1,0 +1,11 @@
+  1  200   26.95s  registration
+  2  200   16.01s  student_affairs
+  3  200   15.66s  it_support
+  4  200   17.99s  registration
+  5  200   14.94s  finance
+  6  200    2.07s  blocked
+  7  200    2.07s  blocked
+  8  200   16.85s  front_desk
+
+8 requests  p50=16.01s  p95=26.95s
+under 15 s: 38%  (SLO target: 95%)
