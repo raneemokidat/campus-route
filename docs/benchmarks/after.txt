@@ -1,4 +1,4 @@
-﻿  1  200   13.58s  registration
+  1  200   13.58s  registration
   2  200   28.68s  student_affairs
   3  200   21.51s  it_support
   4  200   25.38s  registration
