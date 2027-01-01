@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: campus-agent
+  namespace: default
+  labels:
+    app: campus-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: campus-agent
+  template:
+    metadata:
+      labels:
+        app: campus-agent
+    spec:
+      containers:
+        - name: campus-agent
+          image: campus-agent:local
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8002
+              protocol: TCP
+          env:
+            - name: OLLAMA_URL
+              value: "http://ollama:11434"
+            - name: LLM_MODEL
+              value: "qwen2.5:3b"
+            - name: ROUTER_URL
+              value: "http://campus-route-svc:8000"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8002
+            initialDelaySeconds: 15
+            periodSeconds: 20
