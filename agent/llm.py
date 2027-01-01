@@ -11,10 +11,11 @@ class LLMError(Exception):
 
 
 class OllamaClient:
-    def __init__(self, base_url: str, model: str, timeout: float = 120.0):
+    def __init__(self, base_url: str, model: str, timeout: float = 120.0, num_predict: int | None = None):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout = timeout
+        self.num_predict = num_predict
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
         """Send the conversation and return Ollama's reply.
@@ -29,6 +30,9 @@ class OllamaClient:
             # temperature 0 -> the same question gives the same answer (needed for the golden-set eval)
             "options": {"temperature": 0},
         }
+        if self.num_predict is not None:
+            # shorter answers -> faster and fewer tokens (see COST.md)
+            payload["options"]["num_predict"] = self.num_predict
         if tools:
             payload["tools"] = tools
         try:
