@@ -275,6 +275,7 @@ down, the agent still routes the message with the Part 1 model and returns a tem
 | `ROUTER_URL` | `http://localhost:8000` (the Part 1 API) |
 | `LLM_TIMEOUT` | `120` seconds |
 | `MAX_INPUT_CHARS` | `1000` |
+| `LLM_NUM_PREDICT` | empty (no limit); `128` is the FinOps optimisation in [COST.md](COST.md) |
 
 **SLO and alerts** ([docs/slo.md](docs/slo.md)): **95% of `/chat` requests are answered in under 15 seconds.**
 The agent exports Prometheus metrics on `GET /metrics` (traffic, errors, latency, tokens, drift, guardrail

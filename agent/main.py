@@ -37,7 +37,9 @@ def create_app(
     settings = settings or get_agent_settings()
     metrics = metrics or AgentMetrics()
     if agent is None:
-        llm = OllamaClient(settings.ollama_url, settings.llm_model, settings.llm_timeout)
+        llm = OllamaClient(
+            settings.ollama_url, settings.llm_model, settings.llm_timeout, settings.llm_num_predict
+        )
         router_tool = RouterTool(settings.router_url, settings.tool_timeout)
         agent = CampusAgent(llm, router_tool, settings.max_steps, settings.max_input_chars)
 
