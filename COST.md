@@ -89,3 +89,14 @@ This is a runtime-based estimate, not an actual cloud bill.
 - Loaded model size: 1.2 GB.
 - Individual request latency: 11.318 seconds.
 - RAM values are process snapshots, not total inference memory.
+
+### Reproducing the optimization
+1. Run: ollama pull qwen2.5:1.5b
+2. Set PowerShell environment variable: $env:LLM_MODEL = "qwen2.5:1.5b"
+3. Restart the agent on port 8005.
+4. Set num_predict to 128 in agent/llm.py options.
+5. Run: python -m monitoring.traffic -n 5 --seed 7 --url http://localhost:8005
+
+The default model remains qwen2.5:3b.
+The benchmark used eight requests. The SLO target was not fully achieved.
+Golden-set quality and reproducibility after restoring the traffic script remain to be validated.
