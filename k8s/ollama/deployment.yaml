@@ -17,30 +17,6 @@ spec:
       labels:
         app: ollama
     spec:
-      initContainers:
-        # Pull the model into the shared PVC before the server starts.
-        - name: pull-model
-          image: ollama/ollama:latest
-          imagePullPolicy: IfNotPresent
-          command: ["/bin/sh", "-c"]
-          args:
-            - |
-              set -eu
-              /bin/ollama serve >/tmp/ollama-init.log 2>&1 &
-              server_pid=$!
-              trap 'kill "$server_pid" 2>/dev/null || true' EXIT
-              until /bin/ollama list >/dev/null 2>&1; do
-                sleep 1
-              done
-              /bin/ollama pull qwen2.5:3b
-              kill "$server_pid"
-              wait "$server_pid" || true
-          env:
-            - name: OLLAMA_HOST
-              value: "127.0.0.1:11434"
-          volumeMounts:
-            - name: ollama-models
-              mountPath: /root/.ollama
       containers:
         - name: ollama
           image: ollama/ollama:latest
