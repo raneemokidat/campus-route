@@ -144,7 +144,7 @@ docs/runbook.md    run, deploy, release, roll back, troubleshoot
 COST.md            cost estimate
 docker-compose.yml the API + an MLflow server with one command
 docs/architecture.md, docs/branch-protection.md
-k8s/               Kubernetes manifests (deployment, service)
+k8s/               Kubernetes manifests (deployment, service, ollama, agent)
 argocd/            Argo CD application (GitOps)
 ```
 
@@ -222,6 +222,41 @@ minikube service campus-route-svc --url     # then open <url>/docs
 
 Rollback: revert the commit in Git (Argo CD syncs it back), or in an emergency
 `kubectl rollout undo deployment/campus-route`. Pod failure demo and troubleshooting: [docs/runbook.md](docs/runbook.md).
+
+## Ollama & campus-agent on Minikube (Argo CD)
+
+### Why Ollama instead of vLLM?
+- **Hardware constraints (Minikube / local CPU & limited VRAM):** vLLM is designed for high-throughput GPU serving with continuous batching and significant GPU memory overhead. On a local Minikube environment (CPU or a laptop GPU with limited VRAM), Ollama runs reliably out of the box with quantized models (such as `qwen2.5:3b`) and a simple REST API (`/api/tags`, `/api/generate`).
+- **Operational simplicity:** Ollama packages the model runtime and weights management together and persists downloaded models on a Kubernetes PVC, keeping the deployment manifests minimal for GitOps.
+
+### Running on Minikube
+1. **Start Minikube and ensure Argo CD is installed:**
+   ```bash
+   minikube start
+   kubectl get pods -n argocd
+   ```
+2. **Apply the Argo CD Application (tracks `main` with recursive `k8s/` sync):
+   ```bash
+   kubectl apply -f argocd/campus-route.yaml
+   ```
+3. **Verify resources are synced and running:**
+   ```bash
+   kubectl get applications -n argocd
+   kubectl get pods -l app=ollama
+   kubectl get pods -l app=campus-agent
+   ```
+4. **Pull the `qwen2.5:3b` model into the Ollama PVC (one-time step):**
+   *(The blocking `pull-model` initContainer was removed from `k8s/ollama/deployment.yaml` to prevent pod startup stalls.)*
+   ```bash
+   kubectl exec -it deploy/ollama -- ollama pull qwen2.5:3b
+   kubectl exec -it deploy/ollama -- ollama list
+   ```
+5. **Verify endpoints:**
+   ```bash
+   kubectl port-forward svc/ollama 11434:11434
+   curl.exe http://localhost:11434/api/tags
+   ```
+   For `campus-agent`, port-forward `svc/campus-agent-svc` (`8002:8002`) and verify `/health` and `/ready` return `200 OK`.
 
 ## Part 2: LLM agent (`agent/`)
 
