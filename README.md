@@ -46,9 +46,9 @@ curl -s -X POST localhost:8000/predict \
   "confidence": 0.91,
   "needs_review": false,
   "top_3": [
-    {"department": "registration", "score": 0.91},
-    {"department": "student_affairs", "score": 0.03},
-    {"department": "library", "score": 0.02}
+    { "department": "registration", "score": 0.91 },
+    { "department": "student_affairs", "score": 0.03 },
+    { "department": "library", "score": 0.02 }
   ],
   "model_version": "20261124-101500"
 }
@@ -56,12 +56,12 @@ curl -s -X POST localhost:8000/predict \
 
 ## API
 
-| Method | Path | What it does |
-|---|---|---|
-| GET | `/health` | Liveness. 200 when the process is alive (also says if the model is loaded) |
-| GET | `/ready` | Readiness. 200 only when the model is loaded, otherwise **503** |
-| GET | `/departments` | The 6 departments + the fallback (`front_desk`) |
-| POST | `/predict` | Body `{"text": "..."}` (1–1000 chars) → department, confidence, top 3 |
+| Method | Path           | What it does                                                               |
+| ------ | -------------- | -------------------------------------------------------------------------- |
+| GET    | `/health`      | Liveness. 200 when the process is alive (also says if the model is loaded) |
+| GET    | `/ready`       | Readiness. 200 only when the model is loaded, otherwise **503**            |
+| GET    | `/departments` | The 6 departments + the fallback (`front_desk`)                            |
+| POST   | `/predict`     | Body `{"text": "..."}` (1–1000 chars) → department, confidence, top 3      |
 
 If the top confidence is below `CONFIDENCE_THRESHOLD` (default 0.35) the message is sent to
 `front_desk` with `needs_review: true` instead of guessing. Sending a message to the wrong office
@@ -69,10 +69,10 @@ costs the student days, so we prefer "I'm not sure" over a wrong answer.
 
 ## Configuration
 
-| Env var | Default | Meaning |
-|---|---|---|
-| `MODEL_PATH` | `models/model.joblib` (`/app/models/model.joblib` in Docker) | Where the trained model is |
-| `CONFIDENCE_THRESHOLD` | `0.35` | Below this → `front_desk` |
+| Env var                | Default                                                      | Meaning                    |
+| ---------------------- | ------------------------------------------------------------ | -------------------------- |
+| `MODEL_PATH`           | `models/model.joblib` (`/app/models/model.joblib` in Docker) | Where the trained model is |
+| `CONFIDENCE_THRESHOLD` | `0.35`                                                       | Below this → `front_desk`  |
 
 ## Model
 
@@ -84,10 +84,10 @@ costs the student days, so we prefer "I'm not sure" over a wrong answer.
   equally.
 
 | Metric (test split) | Value |
-|---|---|
-| Accuracy | 0.78 |
-| Macro F1 | 0.79 |
-| 5-fold CV macro F1 | 0.77 |
+| ------------------- | ----- |
+| Accuracy            | 0.78  |
+| Macro F1            | 0.79  |
+| 5-fold CV macro F1  | 0.77  |
 
 Known weakness: overlapping topics, e.g. "the internet in the dorms is slow" could be `housing` or
 `it_support`. More data would help.
@@ -144,7 +144,7 @@ docs/runbook.md    run, deploy, release, roll back, troubleshoot
 COST.md            cost estimate
 docker-compose.yml the API + an MLflow server with one command
 docs/architecture.md, docs/branch-protection.md
-k8s/               Kubernetes manifests (deployment, service)
+k8s/               Kubernetes manifests (deployment, service, ollama, agent)
 argocd/            Argo CD application (GitOps)
 ```
 
@@ -196,11 +196,11 @@ Then open <http://localhost:5001>. (If the Lab 2 MLflow server is already runnin
 The **promotion gate** compares the new model with the **champion** (the production model, saved in
 `training/champion.json`):
 
-| New model | Decision |
-|---|---|
-| a department F1 below 0.50, or macro F1 worse than the champion | **REJECTED**: exit code 1, the CI stops, no image is pushed |
-| macro F1 better by at least 0.01 | **PROMOTED**: `python -m training.promote --update` saves it as the new champion |
-| same macro F1 (no model change) | **KEPT** |
+| New model                                                       | Decision                                                                         |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| a department F1 below 0.50, or macro F1 worse than the champion | **REJECTED**: exit code 1, the CI stops, no image is pushed                      |
+| macro F1 better by at least 0.01                                | **PROMOTED**: `python -m training.promote --update` saves it as the new champion |
+| same macro F1 (no model change)                                 | **KEPT**                                                                         |
 
 `champion.json` is in Git, so a new champion always goes through a reviewed pull request.
 
@@ -222,6 +222,21 @@ minikube service campus-route-svc --url     # then open <url>/docs
 
 Rollback: revert the commit in Git (Argo CD syncs it back), or in an emergency
 `kubectl rollout undo deployment/campus-route`. Pod failure demo and troubleshooting: [docs/runbook.md](docs/runbook.md).
+
+## Ollama & campus-agent on Minikube (Argo CD)
+
+### Why Ollama instead of vLLM?
+
+- **Hardware constraints (Minikube / local CPU & limited VRAM):** vLLM is designed for high-throughput GPU serving with continuous batching and significant GPU memory overhead. On a local Minikube environment (CPU or a laptop GPU with limited VRAM), Ollama runs reliably out of the box with quantized models (such as `qwen2.5:3b`) and a simple REST API (`/api/tags`, `/api/generate`).
+- **Operational simplicity:** Ollama packages the model runtime and weights management together and persists downloaded models on a Kubernetes PVC, keeping the deployment manifests minimal for GitOps.
+
+### Running on Minikube
+
+1. **Start Minikube and ensure Argo CD is installed:**
+   ```bash
+   minikube start
+   kubectl get pods -n argocd
+   ```
 
 ## Part 2: LLM agent (`agent/`)
 
@@ -249,12 +264,12 @@ curl -s -X POST localhost:8002/chat -H 'Content-Type: application/json' \
 The answer also returns the department, the tool calls, token counts and latency, so tracing, monitoring
 and the cost report can use them.
 
-| Endpoint | What it does |
-|---|---|
-| `GET /health` | liveness: the process is alive |
-| `GET /ready` | readiness: 503 until both Ollama and the Part 1 API answer |
-| `POST /chat` | ask the agent (`{"message": "..."}`) |
-| `GET /metrics` | Prometheus metrics for the SLO and alert rules |
+| Endpoint       | What it does                                               |
+| -------------- | ---------------------------------------------------------- |
+| `GET /health`  | liveness: the process is alive                             |
+| `GET /ready`   | readiness: 503 until both Ollama and the Part 1 API answer |
+| `POST /chat`   | ask the agent (`{"message": "..."}`)                       |
+| `GET /metrics` | Prometheus metrics for the SLO and alert rules             |
 
 **Guardrails** (`agent/guardrails.py`), checked before the LLM and again on the answer:
 
@@ -268,13 +283,13 @@ and the cost report can use them.
 down, the agent still routes the message with the Part 1 model and returns a template answer
 (`reason: "llm_unavailable"`). If the Part 1 API is down, `/chat` returns 503.
 
-| Variable | Default |
-|---|---|
-| `OLLAMA_URL` | `http://localhost:11434` |
-| `LLM_MODEL` | `qwen2.5:3b` |
-| `ROUTER_URL` | `http://localhost:8000` (the Part 1 API) |
-| `LLM_TIMEOUT` | `120` seconds |
-| `MAX_INPUT_CHARS` | `1000` |
+| Variable          | Default                                                                  |
+| ----------------- | ------------------------------------------------------------------------ |
+| `OLLAMA_URL`      | `http://localhost:11434`                                                 |
+| `LLM_MODEL`       | `qwen2.5:3b`                                                             |
+| `ROUTER_URL`      | `http://localhost:8000` (the Part 1 API)                                 |
+| `LLM_TIMEOUT`     | `120` seconds                                                            |
+| `MAX_INPUT_CHARS` | `1000`                                                                   |
 | `LLM_NUM_PREDICT` | empty (no limit); `128` is the FinOps optimisation in [COST.md](COST.md) |
 
 **SLO and alerts** ([docs/slo.md](docs/slo.md)): **95% of `/chat` requests are answered in under 15 seconds.**
@@ -329,21 +344,21 @@ so they run in CI without Ollama; one test runs the agent against the real Part 
 
 ### Part 1
 
-| Member | Part |
-|---|---|
-| Raneem Okidat | Model + FastAPI service + tests + Dockerfile |
-| Sewar Khazaleh | CI pipeline + security scan + image push + architecture diagram |
-| Zaina Al-Hatamleh | MLflow tracking + promotion gate + COST.md |
-| Sarah Bourini | Kubernetes / minikube + GitOps + runbook |
+| Member            | Part                                                            |
+| ----------------- | --------------------------------------------------------------- |
+| Raneem Okidat     | Model + FastAPI service + tests + Dockerfile                    |
+| Sewar Khazaleh    | CI pipeline + security scan + image push + architecture diagram |
+| Zaina Al-Hatamleh | MLflow tracking + promotion gate + COST.md                      |
+| Sarah Bourini     | Kubernetes / minikube + GitOps + runbook                        |
 
 ### Part 2
 
-| Member | Part |
-|---|---|
-| Raneem Okidat | Agent (tool calling to Part 1 /predict) + guardrails + SLO and alerts |
-| Sewar Khazaleh | Golden-set evaluation in CI + tracing + model-selection memo |
-| Zaina Al-Hatamleh | Grafana dashboard + COST.md (measured cost, one optimisation) |
-| Sarah Bourini | Ollama on minikube via Argo CD + Kubernetes manifests |
+| Member            | Part                                                                  |
+| ----------------- | --------------------------------------------------------------------- |
+| Raneem Okidat     | Agent (tool calling to Part 1 /predict) + guardrails + SLO and alerts |
+| Sewar Khazaleh    | Golden-set evaluation in CI + tracing + model-selection memo          |
+| Zaina Al-Hatamleh | Grafana dashboard + COST.md (measured cost, one optimisation)         |
+| Sarah Bourini     | Ollama on minikube via Argo CD + Kubernetes manifests                 |
 
 ## Grafana Monitoring
 
